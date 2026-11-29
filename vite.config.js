@@ -8,6 +8,8 @@ export default defineConfig(({mode}) => ({
   build: mode === 'yandex' ? {outDir: 'dist-yandex'} : mode === 'server' ? {outDir: 'dist-server'} : {},
   plugins: mode === 'yandex' ? [{
     name: 'yandex-games-sdk',
-    transformIndexHtml: html => html.replace('</head>', '  <script src="/sdk.js"></script>\n</head>'),
+    // Telegram's bridge is useless on Yandex and a blocking third-party script in <head>; telegram.js already checks window.Telegram.
+    transformIndexHtml: html => html.replace(/\s*<script src="https:\/\/telegram\.org\/js\/telegram-web-app\.js"><\/script>/, '')
+      .replace('</head>', '  <script src="/sdk.js"></script>\n</head>'),
   }] : [],
 }));
