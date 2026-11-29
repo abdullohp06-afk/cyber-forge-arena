@@ -5,6 +5,7 @@ import {TIERS} from '../config/gameData.js';
 import {weaponThumb} from '../ui/weaponArt.js';
 
 export function applyVisualSettings(S) {
+  document.body.dataset.theme = S.settings?.theme === 'light' ? 'light' : 'dark';
   const crt = S.settings?.crt !== false;
   document.body.classList.toggle('no-crt', !crt);
   if (!document.querySelector('.cf-crt')) {
@@ -44,6 +45,10 @@ export function openSettingsModal(S, {persist, hud, onReset, squadPow, userId}) 
             <div><b>Неон и CRT-сканлайны</b><small>Киберпанк-фильтр экрана</small></div>
             <button class="v2-tog ${st.crt !== false ? 'on' : ''}" data-set="crt">${st.crt !== false ? 'ВКЛ' : 'ВЫКЛ'}</button>
           </div>
+          <div class="v2-set-row">
+            <div><b>Оформление</b><small>Светлая или тёмная тема интерфейса</small></div>
+            <button class="v2-tog ${st.theme === 'light' ? 'on' : ''}" data-set="theme">${st.theme === 'light' ? 'СВЕТЛАЯ' : 'ТЁМНАЯ'}</button>
+          </div>
           <button class="v2-btn v2-cyan wide" data-set="shareDuel">⚔️ Вызвать друга на дуэль в Telegram</button>
           <div class="v2-danger-box">
             <button class="v2-btn v2-danger wide" data-set="resetAsk">Сбросить прогресс</button>
@@ -75,6 +80,8 @@ export function openSettingsModal(S, {persist, hud, onReset, squadPow, userId}) 
       st.haptics = !(st.haptics !== false); tgHaptic('impact', 'light', st.haptics); persist(); render();
     } else if (act === 'crt') {
       st.crt = !(st.crt !== false); applyVisualSettings(S); persist(); render();
+    } else if (act === 'theme') {
+      st.theme = st.theme === 'light' ? 'dark' : 'light'; applyVisualSettings(S); persist(); render();
     } else if (act === 'shareDuel') {
       shareDuelLink(userId || 'master', squadPow || 100);
     } else if (act === 'resetAsk') {

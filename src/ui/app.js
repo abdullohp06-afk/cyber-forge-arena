@@ -16,7 +16,7 @@ import {showRewarded, showInterstitial, PLACEMENTS, log as adLog, setTestDuratio
 import {ONLINE, syncProfile, fetchTop, fetchOpponent, renameOnline, nickname} from '../services/online.js';
 import {sfx, setMuted, setPaused} from '../fx/audio.js';
 import {initParticles, burst, shake, vibrate, floatNum, screenSlice} from '../fx/particles.js';
-import {load, save, newContract, fresh} from './state.js';
+import {load, save, newContract, fresh, exportSave, importSave, dailyReady, claimDaily, msToNextUtcDay} from './state.js';
 import {icon} from './icons.js';
 import {createForgeStage, stageLevel, inZone, IMPACT_DELAY} from './forgeStage.js';
 import {createDuelStage} from './duelStage.js';
@@ -852,6 +852,28 @@ function bossHit(useFlux) {
   persist(); hud(); bossCard(r.boss);
 }
 
+/** Swap the whole save (reset or import): every running scene is torn down so nothing writes the old state back. */
+function replaceState(next, tab = rt.tab) {
+  rt.stage?.stop(); rt.stage = null; rt.duelStage?.stop(); rt.duelStage = null; rt.boss?.stop(); rt.boss = null;
+  rt.duel = null; rt.cur = null; rt.locks = {}; rt.heat = 0; rt.odUntil = 0; rt.wheel?.finish?.(); rt.wheel = null;
+  S = next; fillContracts(); ensureBots(); applyVisualSettings(S); setMuted(S.muted);
+  setAuto(); persist(); hud(); show(tab);
+}
+
+/** Import a backup file. Refused mid-game (a duel, a spin, a temper): those would write over the imported save. */
+function importFromFile(file) {
+  if (!file) return;
+  if ((rt.duel && !rt.duel.done) || rt.mini || rt.spin || rt.temper || rt.caseBusy || $('.ad-modal')) { toast('Заверши текущую игру и повтори импорт'); return; }
+  if (file.size > 2e6) { toast('Файл слишком большой для сохранения'); return; }
+  file.text().then(txt => {
+    let next;
+    try { next = importSave(txt); } catch (e) { toast(e.message); return; }
+    if (!confirm('Заменить текущий прогресс данными из файла? Сначала экспортируй сохранение, если хочешь оставить копию.')) return;
+    replaceState(next);
+    toast('Прогресс восстановлен из файла');
+  }).catch(() => toast('Не удалось прочитать файл сохранения'));
+}
+
 function startDuel() {
   if (rt.spin) rt.spin.finish();
   ensureBots();
@@ -1275,9 +1297,17 @@ function renderArsenal() {
 function smugglerLeft() { return Math.max(0, S.smugglerAt + CONTAINERS[0].cooldownMs - Date.now()); }
 const mmss = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
+const hhmmss = ms => [36e5, 6e4, 1e3].map((u, i) => String(Math.floor(ms / u) % (i ? 60 : 100)).padStart(2, '0')).join(':');
 function renderShop() {
   const pips = (id, max) => `<div class="pips">${Array.from({length: max}, (_, i) => `<i class="${i < S.up[id] ? 'on' : ''}"></i>`).join('')}</div>`;
+  const daily = dailyReady(S);
   $('#screen').innerHTML = `<section class="view">
+    <div class="daily-drop" aria-label="Ежедневная поставка">
+      <div class="daily-mark">${icon('box')}<span>CF / 24</span></div>
+      <div class="daily-copy"><small>ЕЖЕДНЕВНАЯ ПОСТАВКА · UTC</small><b>Контейнер снабжения</b>
+        <p>Стандартный контейнер — одна поставка в сутки.</p><span class="daily-clock" id="dailyClock">Новая поставка через ${hhmmss(msToNextUtcDay())} UTC</span></div>
+      <button class="btn daily-claim" id="dailyClaimBtn" data-act="claimDaily" ${daily ? '' : 'disabled'}>${daily ? 'Забрать' : 'Получено сегодня'}</button>
+    </div>
     <h2>Апгрейды</h2>
     ${Object.entries(UPGRADES).map(([id, u]) => {
       const max = S.up[id] >= u.max, c = upgradeCost(u, S.up[id]);
@@ -1354,6 +1384,10 @@ function renderQuests() {
         ? `<b class="acc-name"></b><div class="small">Прогресс сохраняется на сервере</div>`
         : '<b>Без входа</b><div class="small">Прогресс хранится только на этом устройстве</div>'}</div>
       ${currentUser() ? '<button class="btn ghost" data-act="logout">Выйти</button>' : '<button class="btn" data-act="auth">Войти</button>'}</div>` : ''}
+    <h2>Резервная копия</h2>
+    <div class="card save-tools"><p class="small">Сохрани прогресс в JSON-файл или восстанови его на другом устройстве.</p>
+      <div class="row2"><button class="btn ghost" data-act="exportSave">Экспортировать</button><button class="btn ghost" data-act="importSave">Импортировать</button></div>
+    </div>
     <button class="btn ghost wide" data-act="reset">Сбросить прогресс</button>
   </section>`;
   const acc = $('.acc-name');
@@ -1543,8 +1577,25 @@ const ACTIONS = {
   logout: () => { if (confirm('Выйти из аккаунта? Прогресс останется на сервере, а с этого устройства сотрётся.')) doLogout(); },
   reset: () => {
     if (!confirm('Стереть весь прогресс? Это нельзя отменить.')) return;
-    S = fresh(); fillContracts(); ensureBots(); rt.cur = null; rt.locks = {}; rt.heat = 0; rt.odUntil = 0;
-    setAuto(); persist(); hud(); show('forge');
+    replaceState(fresh(), 'forge');
+  },
+  claimDaily: () => {
+    if (!claimDaily(S)) { toast('Поставка уже получена сегодня'); return; }
+    sfx.coin(); persist(); hud(); renderShop();
+    toast('Ежедневная поставка получена: +1 стандартный контейнер');
+  },
+  exportSave: () => {
+    const url = URL.createObjectURL(new Blob([exportSave(S)], {type: 'application/json'})), a = document.createElement('a');
+    a.href = url; a.download = `cyber-forge-save-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Резервная копия сохранения скачана');
+  },
+  importSave: () => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = '.json,application/json'; input.setAttribute('aria-label', 'Файл сохранения игры');
+    input.addEventListener('change', () => importFromFile(input.files?.[0]), {once: true});
+    input.click();
   },
 };
 
@@ -1622,8 +1673,12 @@ export function start() {
     if (rt.duel && !rt.duel.done) duelAbility('0'); else if (rt.tab === 'forge') forgeTap('tap');   // the temper guard window covers the accidental press
   });
   setInterval(() => {
+    if (rt.tab !== 'shop') return;
+    const clock = $('#dailyClock'), claim = $('#dailyClaimBtn'), ready = dailyReady(S);
+    if (clock) clock.textContent = `Новая поставка через ${hhmmss(msToNextUtcDay())} UTC`;
+    if (claim && claim.disabled === ready) { claim.disabled = !ready; claim.textContent = ready ? 'Забрать' : 'Получено сегодня'; }   // midnight UTC passed
     const b = $('#smugBtn');
-    if (!b || rt.tab !== 'shop') return;
+    if (!b) return;
     const l = smugglerLeft();
     if (!l && b.disabled) renderShop(); else if (l) b.innerHTML = `<span class="num">${mmss(l)}</span>`;
   }, 1000);

@@ -75,8 +75,11 @@ test('save is versioned and survives broken storage', () => {
   const s = fresh(); s.credits = 123; s.up.luck = 2;
   save(s, store);
   const back = load(store);
-  assert.deepEqual([back.credits, back.up.luck, back.v], [123, 2, 1]);
+  assert.deepEqual([back.credits, back.up.luck, back.v], [123, 2, 2]);
+  s.credits = 456; save(s, store);                              // the previous good save becomes the backup
   mem.set('cyberforge_v1', '{not json');
+  assert.equal(load(store).credits, 123, 'a broken save falls back to the backup');
+  mem.set('cyberforge_v1', '{not json'); mem.set('cyberforge_v1_backup', '{also broken');
   assert.equal(load(store).credits, 0);
   mem.set('cyberforge_v1', JSON.stringify({credits: 5}));     // a save without a version still loads
   assert.deepEqual([load(store).credits, load(store).up.mult], [5, 0]);
