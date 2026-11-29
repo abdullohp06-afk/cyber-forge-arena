@@ -6,13 +6,14 @@ import {evaluate} from '../src/engine/forge.js';
 import {load, save, fresh} from '../src/ui/state.js';
 
 const it = (n, r) => ({n, r});
-const TOTAL = LOCATIONS.length * 21;
+const PER_LOC = Object.fromEntries(LOCATIONS.map(l => [l.id, l.elements.length + l.weapons.length + l.perks.length + l.mythic.length]));
+const TOTAL = Object.values(PER_LOC).reduce((a, b) => a + b, 0);
 const art = (loc, el, wp, pk, idx = '148') => ({loc, el, wp, pk, idx});
 
-test('catalog is built from LOCATIONS: 21 names per location, 84 in total, keys unique', () => {
+test('catalog is built from LOCATIONS: every name once, keys unique', () => {
   const cat = catalog();
   assert.equal(cat.length, LOCATIONS.length);
-  for (const l of cat) assert.equal(l.groups.reduce((t, g) => t + g.items.length, 0), 21, l.loc);
+  for (const l of cat) assert.equal(l.groups.reduce((t, g) => t + g.items.length, 0), PER_LOC[l.loc], l.loc);
   const keys = cat.flatMap(l => l.groups.flatMap(g => g.items.map(i => i.key)));
   assert.equal(keys.length, TOTAL);
   assert.equal(new Set(keys).size, TOTAL);
@@ -35,8 +36,8 @@ test('record: first time is fresh, a better rank is not, a worse one changes not
 test('progress counts only names that exist in the catalog', () => {
   const dex = {[dexKey('neo', 'el', 'Неон')]: 1, [dexKey('neo', 'pk', 'Код Сёгуна')]: 5, 'neo:el:Выдумка': 3};
   assert.deepEqual(dexProgress(dex), {found: 2, total: TOTAL});
-  assert.deepEqual(dexProgress(dex, 'neo'), {found: 2, total: 21});
-  assert.deepEqual(dexProgress(dex, 'abyss'), {found: 0, total: 21});
+  assert.deepEqual(dexProgress(dex, 'neo'), {found: 2, total: PER_LOC.neo});
+  assert.deepEqual(dexProgress(dex, 'abyss'), {found: 0, total: PER_LOC.abyss});
   assert.deepEqual(indexProgress({j777: 2, mirror: 5, nonsense: 9}), {found: 2, total: INDEX_TAGS.length});
 });
 

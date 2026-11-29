@@ -6,14 +6,16 @@ import {ROMAN, TIERS} from '../config/gameData.js';
 const TAU = Math.PI * 2;
 const rnd = i => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
-const ARCH = [
+const ARCH = [                                           // the new silhouettes first: «Дисковый клинок» is a chakram, not a blade
+  [/томагавк|топор/i, 'axe'], [/чакрам|диск/i, 'chakram'], [/наручи|перчатк|крушител/i, 'gauntlet'],
   [/катан|клинок|резак/i, 'blade'], [/кос|жнец/i, 'scythe'], [/молот|кулак|кастет/i, 'hammer'],
   [/рельс|рейлган|пушк|фазер|шокер/i, 'rail'], [/дрон/i, 'drone'], [/сфер|сингуляр|призм|матриц|орбит/i, 'orb'],
-  [/хлыст|цеп/i, 'whip'], [/гарпун|вектор|бур|копь/i, 'spear'], [/лук/i, 'bow'],
+  [/хлыст|цеп/i, 'whip'], [/гарпун|вектор|бур|копь|посох/i, 'spear'], [/лук/i, 'bow'],
 ];
 export const archetype = name => ARCH.find(([re]) => re.test(name))?.[1] ?? 'blade';
 
 const ELEMENTS = [
+  [/лёд|лед|лунн|селенит|поляр|кратер/i, {a: '#8ce8ff', b: '#eefbff', fx: 'ice'}],
   [/неон|ток|пульс|дождь|глитч|хром/i, {a: '#00f0ff', b: '#e6fdff', fx: 'bolt'}],
   [/магм|термит|ядро|плазм/i, {a: '#ff5a1a', b: '#ffd36b', fx: 'lava'}],
   [/стал|вольфрам/i, {a: '#a9c1e0', b: '#ffffff', fx: 'plain'}],
@@ -124,6 +126,35 @@ const SHAPES = {
     ctx.beginPath(); ctx.moveTo(74, -7); ctx.lineTo(92, 0); ctx.lineTo(74, 7); ctx.closePath(); paint(ctx, metal(ctx, -7, 7), 1.5);
     return {v: [[-20, -38], [6, -18], [14, 0], [6, 18], [-20, 38]], rune: [-34, -14], g: [14, 0]};
   },
+  axe(ctx) {
+    grip(ctx, -94, 112, 10);
+    ctx.beginPath(); ctx.moveTo(24, -7); ctx.lineTo(43, -29); ctx.quadraticCurveTo(101, -36, 88, 0); ctx.quadraticCurveTo(101, 36, 43, 29); ctx.lineTo(24, 7); ctx.closePath();
+    paint(ctx, metal(ctx, -32, 32));
+    ctx.beginPath(); ctx.moveTo(34, -4); ctx.quadraticCurveTo(79, -23, 94, 0); ctx.quadraticCurveTo(79, 23, 34, 4); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();   // honed bit
+    ctx.beginPath(); ctx.roundRect(16, -13, 12, 26, 3); paint(ctx, '#26334c', 1);
+    return {v: [[-80, 0], [-12, 0], [28, 0], [54, -15], [88, 0], [54, 15], [28, 0]], rune: [2, 0], g: [20, 0]};
+  },
+  chakram(ctx, t) {
+    ctx.save(); ctx.rotate(t * 0.7);                                   // the ring spins on its own axis
+    ctx.beginPath(); ctx.arc(10, 0, 34, 0, TAU); ctx.arc(10, 0, 20, 0, TAU, true); paint(ctx, metal(ctx, -34, 34));
+    ctx.strokeStyle = '#e8f5ff'; ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8; ctx.beginPath(); ctx.moveTo(10 + Math.cos(a) * 23, Math.sin(a) * 23); ctx.lineTo(10 + Math.cos(a) * 42, Math.sin(a) * 42); ctx.stroke(); }
+    ctx.restore();
+    grip(ctx, -94, 40, 11);
+    ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(-26, -12); ctx.lineTo(-26, 12); ctx.closePath(); paint(ctx, '#26334c');
+    return {v: [[-50, 0], [-22, 0], [10, -32], [42, 0], [10, 32], [-22, 0]], rune: [-34, 0], g: [-25, 0]};
+  },
+  gauntlet(ctx) {
+    grip(ctx, -94, 55, 16);
+    ctx.beginPath(); ctx.roundRect(-34, -24, 58, 48, 9); paint(ctx, metal(ctx, -24, 24));
+    const claw = (pts, y0, y1) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); paint(ctx, metal(ctx, y0, y1)); };
+    claw([[22, -19], [54, -26], [94, -20], [86, -9], [46, -7]], -26, -7);
+    claw([[24, -4], [62, -10], [98, -6], [88, 2], [50, 5]], -10, 5);
+    claw([[22, 12], [48, 10], [89, 18], [78, 27], [43, 23]], 10, 27);
+    ctx.beginPath(); ctx.arc(-7, 0, 9, 0, TAU); paint(ctx, '#111a2b', 1);
+    ctx.beginPath(); ctx.arc(-7, 0, 4, 0, TAU); paint(ctx, '#8ce8ff', 1);   // knuckle core
+    return {v: [[-32, 0], [-8, 0], [18, 0], [58, -16], [92, -16], [55, 0], [92, 22]], rune: [-7, 0], g: [22, 0]};
+  },
 };
 
 function tubeColor(ctx, st, t) {
@@ -209,6 +240,14 @@ function frontFx(ctx, st, pts, t, still) {                            // effects
     const x = ((t * 90) % 260) - 130, g = ctx.createLinearGradient(x - 20, 0, x + 20, 0);
     g.addColorStop(0, '#ffffff00'); g.addColorStop(0.5, `hsla(${(t * 200) % 360},100%,75%,0.45)`); g.addColorStop(1, '#ffffff00');
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - 20, -44, 40, 88); ctx.restore();
+  } else if (st.fx === 'ice') {                                      // frost stars glint along the tube
+    ctx.save(); ctx.globalAlpha = still ? 0.4 : 0.55 + 0.2 * Math.sin(t * 2.2);
+    ctx.strokeStyle = st.b; ctx.lineWidth = 1.4; ctx.shadowColor = st.a; ctx.shadowBlur = 8;
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = pointAt(pts, (i + 0.25) / 3), r = 4 + i * 1.6;
+      ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x, y); ctx.lineTo(x + r, y + r); ctx.moveTo(x - r, y + r); ctx.lineTo(x, y); ctx.lineTo(x + r, y - r); ctx.stroke();
+    }
+    ctx.restore();
   }
 }
 

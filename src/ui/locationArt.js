@@ -9,6 +9,7 @@ export const LOC_FX = {
   titan:   {sparks: ['#ff7a1a', '#ffcc33', '#ff3d00'], bg: ['#220c04', '#070302']},
   quantum: {sparks: ['#ff3366', '#00f0ff', '#ffe066', '#7cff6b', '#b06bff'], bg: ['#0c0619', '#020108']},
   astral:  {sparks: ['#ffe066', '#fff6c8', '#ffffff'], bg: ['#1c1505', '#05040a']},
+  lunar:   {sparks: ['#8ce8ff', '#d9fbff', '#b6aaff'], bg: ['#071b33', '#020611']},
 };
 export const fxOf = loc => LOC_FX[loc] ?? LOC_FX.neo;
 
@@ -322,6 +323,8 @@ const STRIKER = {
     ctx.shadowBlur = 0;
   },
 };
+// The Lunar Archive reuses the Citadel's procedural fallbacks; its painted backdrop (bg/lunar.svg) is its own.
+BACK.lunar = BACK.astral; ANVIL.lunar = ANVIL.astral; STRIKER.lunar = STRIKER.astral;
 
 /* ---------- painted 2D backdrops (public/bg) ---------- */
 
@@ -332,6 +335,7 @@ const PHOTO = {
   titan:   {src: 'bg/titan.webp', x: 0.5, y: 0.54, w: 0.26},
   quantum: {src: 'bg/quantum.jpg', x: 0.5, y: 0.62, w: 0.19},
   astral:  {src: 'bg/astral.jpg', x: 0.493, y: 0.622, w: 0.2},
+  lunar:   {src: 'bg/lunar.svg', x: 0.5, y: 0.71, w: 0.22},
   arena:   {src: 'bg/arena.jpg', x: 0.5, y: 0.73, w: 0.42},
 };
 const imgs = {};
@@ -401,6 +405,7 @@ export function impactExtra(loc, spray, s, {cx, wy}) {
   if (loc === 'abyss') s.flash = 1;                                                                // a violet lightning crack
   if (loc === 'quantum') s.glitch = 1;
   if (loc === 'astral') s.flash = 0.7;
+  if (loc === 'lunar') { s.flash = 0.55; spray(cx, wy - 24, 12, ['#8ce8ff', '#e9fdff', '#b6aaff'], {up: true, speed: 2.4}); }   // frost dust lifts off the anvil
 }
 
 /**

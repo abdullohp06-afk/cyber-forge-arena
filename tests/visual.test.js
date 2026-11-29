@@ -11,6 +11,12 @@ test('every weapon in the game gets the silhouette it is named after', () => {
     'Молот': 'hammer', 'Пушка': 'rail', 'Бур': 'spear', 'Мех-кулак': 'hammer', 'Рейлган': 'rail', 'Резак': 'blade',
     'Сингулярность': 'orb', 'Фазер': 'rail', 'Квант-лук': 'bow', 'Матрица': 'orb', 'Призма': 'orb', 'Вектор': 'spear',
     'Солнечный клинок': 'blade', 'Копьё света': 'spear', 'Звёздный молот': 'hammer', 'Луч-пушка': 'rail', 'Орбита': 'orb', 'Кометный хлыст': 'whip',
+    'Неон-томагавк': 'axe', 'Дисковый клинок': 'chakram', 'Грави-наручи': 'gauntlet', 'Расщепитель Бездны': 'blade', 'Диск затмения': 'chakram',
+    'Перчатки Поглотителя': 'gauntlet', 'Титановый топор': 'axe', 'Ударный диск': 'chakram', 'Крушители ядра': 'gauntlet',
+    'Квантовый томагавк': 'axe', 'Диск вероятностей': 'chakram', 'Перчатки парадокса': 'gauntlet', 'Топор короны': 'axe',
+    'Солнечный чакрам': 'chakram', 'Перчатки сверхновой': 'gauntlet',
+    'Кристальный клинок': 'blade', 'Лунный посох': 'spear', 'Осколочный лук': 'bow', 'Метеоритный молот': 'hammer', 'Орбитальный диск': 'chakram',
+    'Кометное копьё': 'spear', 'Лунный томагавк': 'axe', 'Чакрам приливов': 'chakram', 'Перчатки Селены': 'gauntlet',
   };
   const all = LOCATIONS.flatMap(l => l.weapons);
   assert.deepEqual(all.filter(w => !(w in expected)), [], 'a new weapon needs an entry here');
