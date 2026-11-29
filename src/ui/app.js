@@ -27,11 +27,12 @@ import {factionBonuses, BLUEPRINTS, strikeRaidBoss, socketRune, doPrestige, curr
 import {applyVisualSettings, openSettingsModal, initFixerDrone, downloadWeaponCard} from '../fx/neonExtras.js';
 import {openOverclockModal, openTradeModal, syndicateArenaHtml, runesSubtabHtml, bossFluxBtn} from './v2Modals.js';
 import {createBossStage} from './bossStage.js';
+import {RIFT_DEPTH, RIFT_ROUTES, RIFT_RELICS, RIFT_UPGRADES, startRun, resolveNode, fightGuardian, extract, collapse as riftCollapseRun, riftUpgradeCost, buyRiftUpgrade} from '../engine/rift.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const fmt = n => Math.floor(n).toLocaleString('ru-RU');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TABS = [['forge', 'Кузня', 'hammer'], ['arena', 'Арена', 'swords'], ['arsenal', 'Арсенал', 'box'], ['shop', 'Магазин', 'cart'], ['quests', 'Квесты', 'target']];
+const TABS = [['forge', 'Кузня', 'hammer'], ['rift', 'Разлом', 'target'], ['arena', 'Арена', 'swords'], ['arsenal', 'Арсенал', 'box'], ['shop', 'Магазин', 'cart'], ['quests', 'Квесты', 'medal']];
 
 let S;                                                               // loaded in start(): after the cloud sync may have replaced the save
 const rt = {tab: 'forge', spin: null, lastTap: 0, lastManual: 0, streak: 0, heat: 0, odUntil: 0, cur: null, locks: {}, duel: null, lastFrame: performance.now(), auto: null,
@@ -89,11 +90,12 @@ function rollCredits() {
 function hud() {
   rollCredits();
   $('#trophies').textContent = fmt(S.trophies);
+  $('#riftShards').textContent = fmt(S.rift?.shards || 0);
   $('#mute').innerHTML = icon(S.muted ? 'mute' : 'sound');
   $('#mute').setAttribute('aria-label', S.muted ? 'Включить звук' : 'Выключить звук');
   $('[data-tab="quests"]').classList.toggle('has-dot', S.contracts.some(c => c.p >= c.n) || readyToClaim(S).length > 0);
 }
-function addCredits(n) { const v = n > 0 ? Math.round(n * factionBonuses(S).creditMult) : n; S.credits = Math.max(0, S.credits + v); if (v > 0) { S.stats.credits += v; progress('credits', v); } }
+function addCredits(n) { const v = n > 0 ? Math.round(n * factionBonuses(S).creditMult * (1 + 0.02 * (S.rift?.upgrades?.extractor || 0))) : n; S.credits = Math.max(0, S.credits + v); if (v > 0) { S.stats.credits += v; progress('credits', v); } }
 /** Pays one achievement reward into the save. The permanent perks live in S.ach.claimed, so bonuses() picks them up. */
 function payReward(r) {
   if (r.credits) addCredits(r.credits);
@@ -163,6 +165,7 @@ function shell() {
       <div class="logo">КИБЕР-КУЗНЯ</div>
       <div class="hud-center" id="hudCenter"></div>
       <div class="pill" title="Кредиты">${icon('coin')}<b id="credits" class="num">0</b></div>
+      <div class="pill rift-currency" title="Осколки разлома">◈<b id="riftShards" class="num">0</b></div>
       <div class="pill gold" title="Кубки">${icon('trophy')}<b id="trophies" class="num">0</b></div>
       <button class="iconbtn" id="mute"></button>
       <button class="iconbtn" id="settingsBtn" aria-label="Настройки">${icon('gear')}</button>
@@ -189,7 +192,7 @@ function show(tab) {
     b.classList.toggle('on', on);
     on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   });
-  ({forge: renderForge, arena: renderArena, arsenal: renderArsenal, shop: renderShop, quests: renderQuests})[tab]();
+  ({forge: renderForge, rift: renderRift, arena: renderArena, arsenal: renderArsenal, shop: renderShop, quests: renderQuests})[tab]();
   renderHudCenter();
   scrollTo(0, 0);
 }
@@ -406,7 +409,11 @@ function renderSides() {
     <div class="panel"><div class="panel-head">${icon('swords')}<b>PvP-Арена</b></div>
       <div class="mini-row"><span>Лига</span><b>${LEAGUES[li].n}</b></div>
       <div class="mini-row"><span>Кубки</span><b class="num">${fmt(S.trophies)}</b></div>
-      <button class="btn wide" data-act="tab" data-id="arena">В бой</button></div>`;
+      <button class="btn wide" data-act="tab" data-id="arena">В бой</button></div>
+    <div class="panel side-rift"><div class="panel-head">◈<b>Разлом</b><span class="num">${S.rift.run ? `УЗЕЛ ${S.rift.run.depth + 1}/6` : `${S.rift.best}/6`}</span></div>
+      <div class="mini-row"><span>Осколки</span><b class="num">${fmt(S.rift.shards)}</b></div>
+      <div class="small">${S.rift.run ? `Корпус экспедиции · ${S.rift.run.hull}/${S.rift.run.maxHull}` : 'Стражи ждут в глубине.'}</div>
+      <button class="btn wide" data-act="tab" data-id="rift">${S.rift.run ? 'Продолжить рейд' : 'Открыть маршрут'}</button></div>`;
 }
 
 /* ---------- Достижения screen (a sub-tab of «Квесты») ---------- */
@@ -752,7 +759,7 @@ function renderArena() {
     </div>
     <h2>Боевой отряд <span class="squad-total">Общая мощь <b class="num accent">${fmt(power)}</b></span></h2>
     <div class="pedestals">${[0, 1, 2].map(i => pedestal(sq[i], i)).join('')}</div>
-    <p class="small">Сила тапа в бою: <b class="num">${tapPower(S.up.strike)}</b> · соперники твоего рейтинга: ~<span class="num">${fmt(ARENA.oppBase + ARENA.oppPerTrophy * S.trophies)}</span> мощи</p>
+    <p class="small">Сила тапа в бою: <b class="num">${strikePower()}</b> · соперники твоего рейтинга: ~<span class="num">${fmt(ARENA.oppBase + ARENA.oppPerTrophy * S.trophies)}</span> мощи</p>
     <button class="forgebtn fight" data-act="duel">${icon('swords')}В БОЙ · 10 сек</button>
     <h2>Мини-игры 1×1</h2>
     <div class="minis">${MINI.map(m => `<button class="mini-card" data-act="mini" data-id="${m.id}">${icon(m.icon)}<b>${m.n}</b><small>${m.d}</small>
@@ -874,12 +881,90 @@ function importFromFile(file) {
   }).catch(() => toast('Не удалось прочитать файл сохранения'));
 }
 
+/* ---------- Разлом ---------- */
+
+/** Permanent rift gear that also works outside the rift. */
+const riftEdge = () => 1 + 0.02 * (S.rift?.upgrades?.edge || 0);
+const strikePower = () => tapPower(S.up.strike) + 2 * (S.rift?.upgrades?.pulse || 0);
+
+function renderRift() {
+  const R = S.rift, run = R.run, power = squadPower(S.arsenal), pad = n => String(n).padStart(2, '0');
+  const gear = RIFT_UPGRADES.map(u => {
+    const lvl = R.upgrades[u.id] || 0, cost = riftUpgradeCost(S, u.id);
+    return `<article class="rift-upgrade"><div class="rift-upgrade-icon">${u.icon}</div><div class="grow"><b>${u.name}</b><p>${u.desc}</p><small>УРОВЕНЬ ${lvl} / ${u.max}</small><div class="rift-upgrade-track"><i style="width:${lvl / u.max * 100}%"></i></div></div>
+      <button class="btn ${cost == null ? 'ghost' : ''}" data-act="riftUpgrade" data-id="${u.id}" ${cost == null || R.shards < cost ? 'disabled' : ''}>${cost == null ? 'МАКС' : `${fmt(cost)} ◉`}</button></article>`;
+  }).join('');
+  const relics = run?.relics.length ? `<div class="rift-relics" aria-label="Реликвии экспедиции">${run.relics.map(id => {
+    const r = RIFT_RELICS.find(x => x.id === id);
+    return r ? `<span title="${r.desc}">${r.icon} ${r.name}</span>` : '';
+  }).join('')}</div>` : '';
+  const resonance = run ? `<div class="rift-resonance" role="progressbar" aria-label="Резонанс ядра" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${run.resonance}"><div><span><i>⟡</i> РЕЗОНАНС ЯДРА</span><b>${run.resonance}<small> / 100</small></b></div><div class="rift-resonance-track"><i style="width:${run.resonance}%"></i></div><small class="rift-resonance-hint">Аномалия заряжает сильнее. На 100 — всплеск и +75% добычи узла.</small></div>` : '';
+  const routes = run && run.depth < RIFT_DEPTH ? `<div class="rift-section-head"><div><small>СЛЕДУЮЩИЙ УЗЕЛ · ${pad(run.depth + 1)} / 05</small><h2>Выбери путь</h2></div><span>решение меняет риск и добычу</span></div>
+      <div class="rift-routes">${RIFT_ROUTES.map(r => `<button class="rift-route ${r.id}" data-act="riftRoute" data-id="${r.id}">
+        <span class="rift-route-icon">${r.icon}</span><span class="rift-route-title">${r.name}</span><span class="rift-route-desc">${r.desc}</span>
+        <span class="rift-route-stats"><b>РИСК ${Math.round((r.danger + run.depth * 0.065) * 100)}%</b><b>ДОБЫЧА ×${r.loot.toFixed(2)}</b></span><i>ВЫБРАТЬ МАРШРУТ ↗</i></button>`).join('')}</div>` : '';
+  const boss = run && run.depth >= RIFT_DEPTH ? `<div class="rift-boss-chamber"><div class="rift-boss-sigil">◈</div><div class="grow"><small>НУЛЕВОЕ ЯДРО · ФИНАЛЬНЫЙ СТРАЖ</small><h2>Кузнец Пустоты</h2><p>Пройди сквозь печать и забери накопленную добычу. При поражении корпус теряет 38 ед.</p></div><button class="btn rift-boss-btn" data-act="riftBoss">ВЫЗВАТЬ НА БОЙ</button></div>` : '';
+  const d = run?.depth || 0;
+  const map = `<div class="rift-map" aria-label="Прогресс экспедиции">${Array.from({length: RIFT_DEPTH + 1}, (_, n) => `<div class="rift-node ${n < d ? 'cleared' : n === d ? 'current' : ''} ${n === RIFT_DEPTH ? 'final' : ''}" aria-label="${n === RIFT_DEPTH ? 'Финальный босс' : `Сектор ${pad(n + 1)}`}"><span>${n === RIFT_DEPTH ? '◈' : pad(n + 1)}</span><small><span class="rift-label-full">${n === RIFT_DEPTH ? 'ЯДРО' : `СЕКТОР ${pad(n + 1)}`}</span><span class="rift-label-short">${n === RIFT_DEPTH ? 'ЯДРО' : pad(n + 1)}</span></small></div>${n < RIFT_DEPTH ? `<i class="rift-link ${n < d ? 'lit' : ''}"></i>` : ''}`).join('')}</div>`;
+  $('#screen').innerHTML = `<section class="view rift-view">
+    <header class="rift-hero">
+      <div class="rift-hero-copy"><div class="rift-eyebrow"><i></i> ОПЕРАЦИЯ · БЕЗДНА-09</div><h1>НУЛЕВОЙ<br><em>СЛОЙ</em></h1><p>Спускайся по ветвящимся секторам, добывай реликты и переплавляй ядра в вечные модификации.</p>
+        <div class="rift-hero-stats"><span><small>ЛУЧШИЙ СПУСК</small><b>${R.best} <i>/ 6</i></b></span><span><small>ЗАКРЫТО РАЗЛОМОВ</small><b>${fmt(R.wins)}</b></span><span><small>ОТРЯД</small><b>${fmt(power)} <i>МОЩИ</i></b></span></div></div>
+      <div class="rift-hero-art" aria-hidden="true"><div class="rift-orbit orbit-a"></div><div class="rift-orbit orbit-b"></div><div class="rift-core">◈</div><span class="rift-art-label">NØ // 2077</span></div>
+    </header>
+    <div class="rift-console-head"><div><small>ЭКСПЕДИЦИОННЫЙ ПРОТОКОЛ</small><h2>${run ? 'Сигнал экипажа активен' : 'Кузница последнего шанса'}</h2></div><span class="rift-status ${run ? 'active' : ''}"><i></i>${run ? 'ВНУТРИ РАЗЛОМА' : 'ОЖИДАНИЕ'}</span></div>
+    ${run ? `<section class="rift-run-card"><div class="rift-run-top"><div><small>ЭКСПЕДИЦИЯ №${String(R.wins + 1).padStart(4, '0')}</small><h3>Маршрут Нулевого Слоя</h3></div><div class="rift-cargo"><span><small>В ТРЮМЕ</small><b>${run.heldShards} ◉</b></span><span><small>КРЕДИТЫ</small><b>${fmt(run.heldCredits)} ⚡</b></span></div></div>
+      ${map}<div class="rift-hull"><div><small>ЦЕЛОСТНОСТЬ КОРПУСА</small><b>${run.hull} <i>/ ${run.maxHull}</i></b></div><div class="rift-hull-track"><i style="width:${run.hull / run.maxHull * 100}%"></i></div></div>${resonance}
+      ${relics}${routes}${boss}<button class="rift-extract" data-act="riftExtract" ${run.depth === 0 ? 'disabled' : ''}>ЭВАКУИРОВАТЬСЯ · ЗАБРАТЬ ${run.depth >= RIFT_DEPTH ? '80%' : '65%'} ДОБЫЧИ</button></section>`
+    : `<section class="rift-launch"><div><span class="rift-launch-kicker">ВНИМАНИЕ · ТОЧКА НЕВОЗВРАТА</span><h2>Внутри разлома кузня работает иначе.</h2><p>Собери отряд из оружия в Арсенале. Каждый узел — выбор: забрать безопасный лом, охотиться за стражем или рискнуть ради реликта. Победи финального босса, чтобы получить всё.</p><div class="rift-prep"><span>ЭКИПАЖ <b>${Math.min(3, S.arsenal.length)} / 3</b></span><span>РЕКОРД <b>${R.best} / 6 узлов</b></span><span>ОСКОЛКИ <b>${fmt(R.shards)} ◉</b></span></div></div><button class="rift-launch-btn" data-act="riftStart" ${S.arsenal.length ? '' : 'disabled'}><span>◈</span><b>НАЧАТЬ<br>СПУСК</b><small>до 6 узлов · прогресс сохраняется</small></button></section>`}
+    <div class="rift-section-head upgrade-heading"><div><small>ПОСТОЯННОЕ СНАРЯЖЕНИЕ</small><h2>Модули разлома и общие бонусы</h2></div><span>${fmt(R.shards)} ◉ ДОСТУПНО</span></div>
+    <div class="rift-upgrades">${gear}</div>
+    <p class="rift-footnote">Осколки и улучшения остаются между вылазками. Текущая экспедиция сохранится, если закрыть игру.</p>
+  </section>`;
+}
+
+/** The hull broke: an emergency pull-out banks a quarter of the haul. */
+function riftCollapse(where) {
+  const r = riftCollapseRun(S);
+  addCredits(r.credits); sfx.slam(); shake($('#screen'), true); tgHaptic('notify', 'error', S.settings?.haptics !== false);
+  toast(`${where} Эвакуация: +${r.shards} ◉`);
+}
+
+function riftNode(routeId) {
+  const r = resolveNode(S, squadPower(S.arsenal), routeId);
+  if (!r) return;
+  const haptics = S.settings?.haptics !== false;
+  if (r.won) {
+    sfx.impact(2); tgHaptic('impact', 'medium', haptics);
+    const burstTxt = r.resonanceBurst ? ' · ВСПЛЕСК РЕЗОНАНСА!' : '';
+    if (r.relic) questBanner('РЕЛИКТ НАЙДЕН', r.relic.name, `${r.relic.desc} · +${r.shards} ◉${burstTxt}`);
+    else toast(`Узел пройден! +${r.shards} ◉ · корпус ${r.run.hull}${burstTxt}`);
+    if (r.resonanceBurst) { sfx.counter(); burst($('#screen'), 40, ['#7df9ff', '#c392ff', '#ffffff']); }
+  } else if (r.run.hull <= 0) riftCollapse(`Корпус разрушен на узле ${r.sector + 1}.`);
+  else {
+    sfx.impact(1); shake($('#screen')); tgHaptic('impact', 'heavy', haptics);
+    toast(`Страж сильнее! Мощь ${fmt(r.playerPower)} против ${fmt(r.targetPower)} · корпус −${r.route.id === 'salvage' ? 18 : r.route.id === 'anomaly' ? 34 : 26}`);
+  }
+  persist(); hud(); renderRift();
+}
+
+function riftGuardian() {
+  const r = fightGuardian(S, squadPower(S.arsenal));
+  if (!r) return;
+  if (r.won) {
+    addCredits(r.credits); sfx.victory(); burst($('#screen'), 55, ['#7df9ff', '#c392ff', '#ffffff']); screenSlice('#7df9ff');
+    questBanner('НУЛЕВОЙ СЛОЙ ПОКОРЁН', 'Кузнец Пустоты повержен', `+${r.shards} ◉ · +${fmt(r.credits)} ⚡`);
+  } else if (r.run.hull <= 0) riftCollapse('Страж разрушил корпус.');
+  else { sfx.impact(2); shake($('#screen'), true); toast(`Страж отбросил тебя! Мощь ${fmt(r.playerPower)} против ${fmt(r.targetPower)} · корпус −38`); }
+  persist(); hud(); renderRift();
+}
+
 function startDuel() {
   if (rt.spin) rt.spin.finish();
   ensureBots();
   const real = rt.nextOpp && Date.now() - rt.nextOpp.at < 120000 ? rt.nextOpp.p : null;   // a real player from /api/arena, else a bot
   rt.nextOpp = null;
-  rt.duel = {opp: real ? opponentFromPlayer(real) : makeOpponent(S.trophies, S.bots), player: Math.round(squadPower(S.arsenal) * factionBonuses(S).arenaMult * factionBonuses(S).clanMult * factionBonuses(S).prestigeMult), done: false, result: null, doubled: false,
+  rt.duel = {opp: real ? opponentFromPlayer(real) : makeOpponent(S.trophies, S.bots), player: Math.round(squadPower(S.arsenal) * riftEdge() * factionBonuses(S).arenaMult * factionBonuses(S).clanMult * factionBonuses(S).prestigeMult), done: false, result: null, doubled: false,
              mine: squad(S.arsenal)[0] ?? forge(S.loc), theirs: real?.squad?.[0] ?? forge(S.loc),
              el: 0, lastReal: 0, speed: rt.duelSpeed ?? 1, exchanged: 0, oppRaw: null, oppOffset: 0, shieldUntil: -1, reflected: 0, reflectAcc: 0,
              cd: Object.fromEntries(ARENA.abilities.map(a => [a.id, 0]))};
@@ -932,7 +1017,7 @@ function duelFrame(now) {
   d.el = Math.min(ARENA.duelMs, d.el + real * d.speed * (d.deadEye ? DEAD_EYE.slow : 1));   // Dead Eye: duel time crawls
   const p = d.el / ARENA.duelMs;
 
-  const step = 1000 / ARENA.autoPerSec, tp = tapPower(S.up.strike);     // the blades trade blows on their own
+  const step = 1000 / ARENA.autoPerSec, tp = strikePower();     // the blades trade blows on their own
   while ((d.exchanged + 1) * step <= d.el) {
     d.exchanged++;
     d.player += tp;
@@ -979,7 +1064,7 @@ function duelAbility(idx) {
     sfx.lock(); floatNum(scene, 'ЩИТ'); vibrate(18);
   } else if (ab.id === 'ult') startDeadEye(d);
   else {
-    const dmg = tapPower(S.up.strike) * ab.mult, ult = false;
+    const dmg = strikePower() * ab.mult, ult = false;
     d.player += dmg;
     rt.duelStage?.hit(1, ult ? 2.4 : 1.4);
     floatNum(scene, `${fmt(dmg)}${ult ? ' КРИТ!' : ''}`, ult ? 'crit' : '');
@@ -1027,7 +1112,7 @@ function fireDeadEye(instant = false) {
   $('.view.duel')?.classList.remove('deadeye-on');
   const box = $('#deadeye');
   if (box) { box.hidden = true; box.innerHTML = ''; }
-  const share = tapPower(S.up.strike) * ARENA.abilities.find(a => a.id === 'ult').mult / DEAD_EYE.marks;
+  const share = strikePower() * ARENA.abilities.find(a => a.id === 'ult').mult / DEAD_EYE.marks;
   const shots = Array.from({length: DEAD_EYE.marks}, (_, i) => Math.round(share * (i < de.painted ? DEAD_EYE.painted : DEAD_EYE.missed)));
   if (instant) { d.player += shots.reduce((a, b) => a + b, 0); return; }
   const perfect = de.painted >= DEAD_EYE.marks, scene = $('#duelScene');
@@ -1487,6 +1572,22 @@ const ACTIONS = {
   duel: () => startDuel(),
   duelAbility: id => duelAbility(id),
   deMark: id => markDeadEye($(`#deadeye [data-id="${+id}"]`)),
+  riftStart: () => {
+    if (!startRun(S)) { toast(S.rift.run ? 'Экспедиция уже идёт' : 'Сначала выкуй оружие для отряда'); return; }
+    sfx.temperOk(); persist(); show('rift'); toast('◈ Спуск начат. Выбирай маршрут с умом.');
+  },
+  riftRoute: id => riftNode(id),
+  riftBoss: () => riftGuardian(),
+  riftExtract: () => {
+    if (!S.rift.run || S.rift.run.depth < 1) return;
+    const r = extract(S);
+    addCredits(r.credits); sfx.coin(); persist(); hud(); renderRift();
+    toast(`Эвакуация с сектора ${r.depth}: +${r.shards} ◉ · +${fmt(r.credits)} кредитов`);
+  },
+  riftUpgrade: id => {
+    if (!buyRiftUpgrade(S, id)) return;
+    sfx.coin(); persist(); hud(); renderRift(); toast('Модификация установлена навсегда');
+  },
   duelSpeed: id => {
     const d = rt.duel;
     rt.duelSpeed = +id;                                               // remembered for the next duel too

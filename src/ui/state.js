@@ -50,6 +50,7 @@ function cleanItem(a) {
   const out = {id: a.id, loc: a.loc, el: {n: a.el.n, r: a.el.r}, wp: {n: a.wp.n, r: a.wp.r}, pk: {n: a.pk.n, r: a.pk.r}, idx: a.idx, ...evaluate(a)};
   out.power = a.power; out.tier = a.tier;                             // overclock and runes move power past evaluate()
   if (a.tempered === true) out.tempered = true;
+  if (Number.isFinite(a.t)) out.t = a.t;                             // forge time
   if (Number.isInteger(a.oc) && a.oc > 0) out.oc = Math.min(a.oc, 99);
   for (const k of ['basePower', 'runeBonus']) if (Number.isFinite(a[k]) && a[k] >= 0) out[k] = a[k];
   const rune = a.rune && cleanRune(a.rune);
