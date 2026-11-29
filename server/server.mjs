@@ -1,10 +1,9 @@
-// Кибер-Кузня server: serves the built game and keeps accounts + cloud saves in SQLite.
-// No npm dependencies: Node ≥ 22.13 (node:sqlite, node:crypto scrypt). Built for a 1 GB Orange Pi.
+// Кибер-Кузня server: serves the built game and keeps accounts + cloud saves in an atomic JSON file.
+// No npm dependencies or node:sqlite: runs on Node 18+ (including hosts that still use Node 19).
 import {createServer} from 'node:http';
-import {DatabaseSync} from 'node:sqlite';
 import {scrypt, randomBytes, timingSafeEqual, createHash} from 'node:crypto';
 import {readFile, stat} from 'node:fs/promises';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync} from 'node:fs';
 import {join, resolve, extname, dirname, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
@@ -25,37 +24,86 @@ const SECURITY_HEADERS = {
 };
 
 export function openDb(path) {
-  if (path !== ':memory:') mkdirSync(dirname(path), {recursive: true});
-  const db = new DatabaseSync(path);
-  db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
-    CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
-      name_key TEXT NOT NULL UNIQUE, salt BLOB NOT NULL, hash BLOB NOT NULL, created INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS saves (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      data TEXT NOT NULL, saved_at INTEGER NOT NULL, updated INTEGER NOT NULL);`);
-  return db;
+  const persistent = path !== ':memory:';
+  if (persistent) mkdirSync(dirname(path), {recursive: true});
+  let data = {version: 1, nextUserId: 1, users: [], sessions: [], saves: []};
+  if (persistent) {
+    try {
+      const stored = JSON.parse(readFileSync(path, 'utf8'));
+      if (stored?.version !== 1 || !Array.isArray(stored.users) || !Array.isArray(stored.sessions) || !Array.isArray(stored.saves))
+        throw new Error('Файл аккаунтов имеет неизвестный формат');
+      data = {version: 1, nextUserId: Math.max(1, Number(stored.nextUserId) || 1), users: stored.users, sessions: stored.sessions, saves: stored.saves};
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw new Error(`Не удалось прочитать базу аккаунтов ${path}: ${error.message}`);
+    }
+  }
+  const persist = () => {
+    if (!persistent) return;
+    const temp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      writeFileSync(temp, JSON.stringify(data), {encoding: 'utf8', mode: 0o600});
+      renameSync(temp, path);
+    } catch (error) {
+      try { unlinkSync(temp); } catch { /* no temporary file to clean up */ }
+      throw error;
+    }
+  };
+  return {
+    userByName: key => {
+      const user = data.users.find(row => row.nameKey === key);
+      return user ? {id: user.id, name: user.name, salt: Buffer.from(user.salt, 'base64'), hash: Buffer.from(user.hash, 'base64')} : null;
+    },
+    addUser: (name, nameKey, salt, hash, created) => {
+      if (data.users.some(row => row.nameKey === nameKey)) throw Object.assign(new Error('Имя уже занято'), {code: 'NAME_EXISTS'});
+      const id = data.nextUserId++;
+      data.users.push({id, name, nameKey, salt: salt.toString('base64'), hash: hash.toString('base64'), created});
+      persist();
+      return id;
+    },
+    addSession: (token, userId, expires) => { data.sessions.push({token, userId, expires}); persist(); },
+    session: (token, now) => {
+      const session = data.sessions.find(row => row.token === token && row.expires > now);
+      const user = session && data.users.find(row => row.id === session.userId);
+      return user ? {id: user.id, name: user.name} : null;
+    },
+    dropSession: token => { const count = data.sessions.length; data.sessions = data.sessions.filter(row => row.token !== token); if (data.sessions.length !== count) persist(); },
+    dropExpired: now => { const count = data.sessions.length; data.sessions = data.sessions.filter(row => row.expires > now); if (data.sessions.length !== count) persist(); },
+    getSave: userId => { const row = data.saves.find(save => save.userId === userId); return row ? {data: row.data, saved_at: row.savedAt} : null; },
+    putSave: (userId, saveData, savedAt, updated) => {
+      const row = data.saves.find(save => save.userId === userId);
+      if (row) Object.assign(row, {data: saveData, savedAt, updated});
+      else data.saves.push({userId, data: saveData, savedAt, updated});
+      persist();
+    },
+    close() {},
+  };
 }
 
 const hashPassword = (pw, salt) => scryptAsync(pw.normalize('NFKC'), salt, 64);
 const sha256 = s => createHash('sha256').update(s).digest('hex');
-const nameKey = name => name.normalize('NFKC').toLowerCase();   // SQLite NOCASE folds only ASCII: «Абдулло» = «абдулло» needs this
+const nameKey = name => name.normalize('NFKC').toLowerCase();   // Unicode case folding: «Абдулло» = «абдулло»
 const DUMMY_SALT = randomBytes(16);                      // unknown user: still spend the scrypt time, so timing doesn't leak names
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../dist-server'), cookieSecure = false, trustProxy = false} = {}) {
+export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../dist-server'), cookieSecure = false, trustProxy = false,
+  webOrigins = process.env.WEB_ORIGIN ?? ''} = {}) {
   const db = openDb(dbPath), root = resolve(staticDir), attempts = new Map();
+  const allowedWebOrigins = new Set(String(webOrigins).split(',').map(value => value.trim()).filter(Boolean).map(value => {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value.replace(/\/$/, ''))
+      throw new Error('WEB_ORIGIN должен содержать только HTTP(S)-origin без пути');
+    return url.origin;
+  }));
   const q = {
-    userByName: db.prepare('SELECT id, name, salt, hash FROM users WHERE name_key = ?'),
-    addUser: db.prepare('INSERT INTO users (name, name_key, salt, hash, created) VALUES (?, ?, ?, ?, ?)'),
-    addSession: db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)'),
-    session: db.prepare('SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?'),
-    dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
-    dropExpired: db.prepare('DELETE FROM sessions WHERE expires <= ?'),
-    getSave: db.prepare('SELECT data, saved_at FROM saves WHERE user_id = ?'),
-    putSave: db.prepare(`INSERT INTO saves (user_id, data, saved_at, updated) VALUES (?, ?, ?, ?)
-      ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, saved_at = excluded.saved_at, updated = excluded.updated`),
+    userByName: name => db.userByName(name),
+    addUser: (...args) => db.addUser(...args),
+    addSession: (...args) => db.addSession(...args),
+    session: (...args) => db.session(...args),
+    dropSession: token => db.dropSession(token),
+    dropExpired: now => db.dropExpired(now),
+    getSave: userId => db.getSave(userId),
+    putSave: (...args) => db.putSave(...args),
   };
 
   const ipOf = req => (trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
@@ -73,10 +121,26 @@ export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../di
     return null;
   };
   const cookie = (token, maxAgeSec) => `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${cookieSecure ? '; Secure' : ''}`;
-  const userOf = req => { const t = tokenOf(req); return t ? q.session.get(sha256(t), Date.now()) ?? null : null; };
+  const requestOrigin = req => {
+    const forwarded = trustProxy ? String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() : '';
+    const protocol = forwarded || (req.socket.encrypted ? 'https' : 'http');
+    return `${protocol}://${req.headers.host}`;
+  };
+  const originAllowed = (origin, req) => !origin || origin === requestOrigin(req) || allowedWebOrigins.has(origin);
+  function cors(req, res) {
+    const origin = req.headers.origin;
+    if (!originAllowed(origin, req)) return false;
+    if (origin && origin !== requestOrigin(req)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
+    return true;
+  }
+  const userOf = req => { const t = tokenOf(req); return t ? q.session(sha256(t), Date.now()) ?? null : null; };
   function startSession(res, userId) {
     const token = randomBytes(32).toString('base64url');
-    q.addSession.run(sha256(token), userId, Date.now() + SESSION_MS);
+    q.addSession(sha256(token), userId, Date.now() + SESSION_MS);
     res.setHeader('Set-Cookie', cookie(token, SESSION_MS / 1000));
   }
 
@@ -98,18 +162,18 @@ export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../di
     'POST /api/register': async (req, res) => {
       if (limited(req)) throw new HttpError(429, 'Слишком много попыток. Подожди 15 минут');
       const {name, password} = credentials(await body(req));
-      if (q.userByName.get(nameKey(name))) throw new HttpError(409, 'Это имя уже занято');
+      if (q.userByName(nameKey(name))) throw new HttpError(409, 'Это имя уже занято');
       const salt = randomBytes(16), hash = await hashPassword(password, salt);
       let id;
-      try { id = Number(q.addUser.run(name, nameKey(name), salt, hash, Date.now()).lastInsertRowid); }
-      catch { throw new HttpError(409, 'Это имя уже занято'); }      // two registrations racing for one name
+      try { id = q.addUser(name, nameKey(name), salt, hash, Date.now()); }
+      catch (error) { if (error.code === 'NAME_EXISTS') throw new HttpError(409, 'Это имя уже занято'); throw error; } // also protects simultaneous registrations
       startSession(res, id);
       return [201, {name}];
     },
     'POST /api/login': async (req, res) => {
       if (limited(req)) throw new HttpError(429, 'Слишком много попыток. Подожди 15 минут');
       const b = await body(req), name = typeof b?.name === 'string' ? b.name.trim() : '', password = typeof b?.password === 'string' ? b.password : '';
-      const u = name && name.length <= 24 ? q.userByName.get(nameKey(name)) : null;
+      const u = name && name.length <= 24 ? q.userByName(nameKey(name)) : null;
       const hash = await hashPassword(password.slice(0, 128), u ? u.salt : DUMMY_SALT);
       if (!u || !timingSafeEqual(hash, Buffer.from(u.hash))) throw new HttpError(401, 'Неверное имя или пароль');
       startSession(res, u.id);
@@ -117,23 +181,23 @@ export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../di
     },
     'POST /api/logout': (req, res) => {
       const t = tokenOf(req);
-      if (t) q.dropSession.run(sha256(t));
+      if (t) q.dropSession(sha256(t));
       res.setHeader('Set-Cookie', cookie('', 0));
       return [200, {ok: true}];
     },
     'GET /api/me': req => [200, {name: userOf(req)?.name ?? null}],                                // a guest is not an error (no red line in the console)
     'GET /api/save': req => {
       const u = userOf(req); if (!u) throw new HttpError(401, 'Не выполнен вход');
-      const row = q.getSave.get(u.id);
+      const row = q.getSave(u.id);
       return [200, row ? {data: JSON.parse(row.data), savedAt: row.saved_at} : {data: null, savedAt: 0}];
     },
     'PUT /api/save': async req => {
       const u = userOf(req); if (!u) throw new HttpError(401, 'Не выполнен вход');
       const data = (await body(req))?.data;
       if (!data || typeof data !== 'object' || Array.isArray(data) || !Number.isFinite(data.v)) throw new HttpError(400, 'Это не сохранение игры');
-      const savedAt = Number.isFinite(data.savedAt) ? Math.floor(data.savedAt) : 0, row = q.getSave.get(u.id);
+      const savedAt = Number.isFinite(data.savedAt) ? Math.floor(data.savedAt) : 0, row = q.getSave(u.id);
       if (row && row.saved_at > savedAt) return [409, {error: 'На сервере прогресс новее', savedAt: row.saved_at}];   // a stale tab never overwrites newer progress
-      q.putSave.run(u.id, JSON.stringify(data), savedAt, Date.now());
+      q.putSave(u.id, JSON.stringify(data), savedAt, Date.now());
       return [200, {savedAt}];
     },
   };
@@ -168,6 +232,12 @@ export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../di
     const {pathname} = new URL(req.url, 'http://x');
     try {
       if (!pathname.startsWith('/api/')) return await serveStatic(req, res, pathname);
+      if (!cors(req, res)) return send(res, 403, {error: 'Источник запроса не разрешён'});
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store'});
+        return res.end();
+      }
       const route = routes[`${req.method} ${pathname}`];
       if (!route) return send(res, 404, {error: 'Нет такого API'});
       const [status, obj] = await route(req, res);
@@ -178,20 +248,20 @@ export function createApp({dbPath = ':memory:', staticDir = resolve(HERE, '../di
       send(res, 500, {error: 'Ошибка сервера'});
     }
   });
-  const sweep = setInterval(() => q.dropExpired.run(Date.now()), 6 * 3600 * 1000);
+  const sweep = setInterval(() => q.dropExpired(Date.now()), 6 * 3600 * 1000);
   sweep.unref();
-  q.dropExpired.run(Date.now());
+  q.dropExpired(Date.now());
   server.on('close', () => { clearInterval(sweep); try { db.close(); } catch { /* already closed */ } });
   return {server, db};
 }
 
 // `node server/server.mjs` — settings come from the environment (see server/README-ru.md).
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const env = process.env, port = Number(env.PORT) || 8080, host = env.HOST || '0.0.0.0';
+  const env = process.env, port = Number(env.SERVER_PORT || env.PORT) || 8080, host = env.HOST || '0.0.0.0';
   const {server} = createApp({
-    dbPath: env.DB_PATH || resolve(HERE, '../data/cyberforge.db'),
+    dbPath: env.DB_PATH || resolve(HERE, '../data/cyberforge.json'),
     staticDir: env.STATIC_DIR || resolve(HERE, '../dist-server'),
-    cookieSecure: env.COOKIE_SECURE === '1', trustProxy: env.TRUST_PROXY === '1',
+    cookieSecure: env.COOKIE_SECURE === '1', trustProxy: env.TRUST_PROXY === '1', webOrigins: env.WEB_ORIGIN || '',
   });
   server.listen(port, host, () => console.log(`[cyberforge] http://${host}:${port}`));
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

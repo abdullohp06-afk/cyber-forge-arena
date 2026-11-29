@@ -10,9 +10,13 @@ export const currentUser = () => user;
 export const isFrozen = () => frozen;
 export const onCloudNotice = fn => { notify = fn; };
 
+// Split hosting: a static Website sets window.CYBERFORGE_API_BASE (cyberforge-config.js) to the Node API origin.
+// Empty means the game and the API share one origin.
+const API_BASE = String(globalThis.CYBERFORGE_API_BASE ?? '').trim().replace(/\/+$/, '');
+
 async function api(method, path, body, keepalive = false) {
   try {
-    const r = await fetch(path, {method, credentials: 'same-origin', keepalive,
+    const r = await fetch(API_BASE + path, {method, credentials: API_BASE ? 'include' : 'same-origin', keepalive,
       headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
     let data = null; try { data = await r.json(); } catch { /* empty body */ }
     return {ok: r.ok, status: r.status, data};
