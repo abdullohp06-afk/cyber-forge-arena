@@ -105,7 +105,7 @@ export function sanitizeSave(raw) {
     runes: Array.isArray(s.runes) ? s.runes.map(cleanRune).filter(Boolean).slice(0, 200) : [],
     faction: FACTIONS.some(x => x.id === s.faction) ? s.faction : null,
     clan: obj(s.clan) && text(s.clan.name, 18) ? {name: text(s.clan.name, 18), tag: text(s.clan.tag, 3).toUpperCase() || 'CLN', lv: Math.max(1, Math.min(99, count(s.clan.lv, 1)))} : null,
-    boss: obj(s.boss) && Number.isInteger(s.boss.lv) && s.boss.lv >= 1 && Number.isFinite(s.boss.hp) ? {lv: s.boss.lv, hp: Math.max(0, s.boss.hp)} : null,
+    boss: obj(s.boss) && Number.isInteger(s.boss.lv) && s.boss.lv >= 1 && Number.isFinite(s.boss.hp) ? {lv: s.boss.lv, hp: Math.max(0, s.boss.hp), damage: count(s.boss.damage)} : null,
     warPts: count(s.warPts),
     flux: Math.max(0, num(s.flux, 2)), prestige: count(s.prestige),
     rift: sanitizeRift(s.rift),

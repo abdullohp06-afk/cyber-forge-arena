@@ -269,3 +269,15 @@ body[data-theme=light] .rift-hull-track,body[data-theme=light] .rift-upgrade-tra
 @keyframes rift-core{to{border-radius:62% 38% 57% 43%/44% 58% 42% 56%;transform:rotate(22deg)scale(1.045)}}
 @media (width<=400px){.tabs button{font-size:10px}.tabs .ic{width:20px;height:20px}}
 @media (prefers-reduced-motion:reduce){.rift-core{animation:none}}
+
+/* Raid phases (ported from the v2.1 build) */
+.v2-raid-phase{background:radial-gradient(100% 130% at 100% 0,#00f0ff12,#0000 70%),#070d17;border:1px solid #ffffff16;border-radius:11px;margin:9px 0;padding:9px 10px}
+.v2-raid-phase-head{color:#e6f1ff;align-items:center;gap:8px;font:800 11px/1.2 JetBrains Mono,monospace;display:flex}
+.v2-raid-phase-head b{color:#fff1b8;letter-spacing:.04em}
+.v2-phase-track{grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0 5px;display:grid}
+.v2-phase-track i{background:#243044;border-radius:999px;height:5px}
+.v2-phase-track i.done{background:#00d4e5;box-shadow:0 0 9px #00d4e566}
+.v2-phase-track i.active{background:linear-gradient(90deg,#00d4e5,#fc3);box-shadow:0 0 12px #00f0ff77}
+.v2-raid-phase>small{color:#9eb0c7;font-size:10px;line-height:1.35;display:block}
+.v2-raid-damage{color:#8798b0;justify-content:space-between;margin-top:6px;font-size:10px;display:flex}
+.v2-raid-damage b{color:#b9faff}

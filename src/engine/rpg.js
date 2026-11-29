@@ -14,11 +14,11 @@ export const RUNE_POOL = [
 ];
 
 export const RAID_BOSSES = [
-  {id: 'b1', name: 'ХРОМ-МАНТИКОРА',   weak: 'Ток',    resist: 'Магма', hp: 8000,   reward: 1800, desc: 'Уязвима к Току (×1.6 урона). Броня режет Магму.'},
-  {id: 'b2', name: 'АРАСАКА-ЛЕВИАФАН', weak: 'Неон',   resist: 'Тень',  hp: 22000,  reward: 4200, desc: 'Уязвим к Неону (×1.6 урона). Тень почти не берёт.'},
-  {id: 'b3', name: 'ТИТАН-ОМЕГА',      weak: 'Плазма', resist: 'Ток',   hp: 55000,  reward: 9500, desc: 'Уязвим к Плазме (×1.6 урона). Заземлён от Тока.'},
-  {id: 'b4', name: 'ПРИЗРАК ЯДРА',     weak: 'Кварк',  resist: 'Неон',  hp: 130000, reward: 22000, desc: 'Уязвим к Кварку (×1.6 урона). Поглощает Неон.'},
-  {id: 'b5', name: 'СОЛНЕЧНЫЙ СТРАЖ',  weak: 'Корона', resist: 'Сталь', hp: 280000, reward: 50000, desc: 'Уязвим к Короне (×1.6 урона). Сталь бесполезна.'},
+  {id: 'b1', name: 'ХРОМ-МАНТИКОРА',   weak: 'Ток',    resist: 'Магма', hp: 8000,   reward: 1800, desc: 'Уязвима к Току. Броня режет Магму.'},
+  {id: 'b2', name: 'АРАСАКА-ЛЕВИАФАН', weak: 'Неон',   resist: 'Тень',  hp: 22000,  reward: 4200, desc: 'Уязвим к Неону. Тень почти не берёт.'},
+  {id: 'b3', name: 'ТИТАН-ОМЕГА',      weak: 'Плазма', resist: 'Ток',   hp: 55000,  reward: 9500, desc: 'Уязвим к Плазме. Заземлён от Тока.'},
+  {id: 'b4', name: 'ПРИЗРАК ЯДРА',     weak: 'Кварк',  resist: 'Неон',  hp: 130000, reward: 22000, desc: 'Уязвим к Кварку. Поглощает Неон.'},
+  {id: 'b5', name: 'СОЛНЕЧНЫЙ СТРАЖ',  weak: 'Корона', resist: 'Сталь', hp: 280000, reward: 50000, desc: 'Уязвим к Короне. Сталь бесполезна.'},
 ];
 
 export const BLUEPRINTS = [
@@ -43,7 +43,7 @@ export function currentBoss(S) {
   const scale = Math.pow(1.45, Math.floor((lv - 1) / RAID_BOSSES.length));
   const maxHp = Math.round(tpl.hp * scale);
   const hp = S.boss?.hp != null ? Math.min(S.boss.hp, maxHp) : maxHp;
-  return {...tpl, lv, maxHp, hp, reward: Math.round(tpl.reward * scale)};
+  return {...tpl, lv, maxHp, hp, reward: Math.round(tpl.reward * scale), damage: Math.max(0, Math.floor(S.boss?.damage || 0))};
 }
 
 /** Phase by remaining HP: I above 2/3, II above 1/3, III (rage) below. Each phase speeds up the attack rhythm. */
@@ -51,28 +51,45 @@ export const bossPhase = b => (b.hp / b.maxHp > 2 / 3 ? 1 : b.hp / b.maxHp > 1 /
 /** Attack rhythm per phase, ms: one telegraphed slam every `cycle`, readable for `tele` before it lands. */
 export const BOSS_TEMPO = [{cycle: 4200, tele: 1200}, {cycle: 3400, tele: 1000}, {cycle: 2700, tele: 850}];
 export const COUNTER_MULT = 1.5;                       // a strike inside the telegraph window breaks the boss's wind-up
+/** What each phase changes in the fight (bossPhase - 1 indexes it). Flux pierces the armour. */
+export const BOSS_PHASES = [
+  {id: 'armor', name: 'ЭКЗО-БРОНЯ', desc: 'Панцирь гасит 20% урона. Флюс пробивает защиту.', damageMult: 0.8, weakMult: 1.6},
+  {id: 'core', name: 'ОТКРЫТОЕ ЯДРО', desc: 'Защитный контур разрушен. Уязвимая стихия бьёт ×2.', damageMult: 1, weakMult: 2},
+  {id: 'collapse', name: 'КРИТИЧЕСКИЙ КОЛЛАПС', desc: 'Босс в ярости: атаки чаще, уязвимость бьёт ×2.4.', damageMult: 1.25, weakMult: 2.4},
+];
+export const phaseOf = b => BOSS_PHASES[bossPhase(b) - 1];
 
 export function strikeRaidBoss(S, squadItems, useFlux = false, mult = 1) {
-  const b = currentBoss(S);
-  const fb = factionBonuses(S);
+  const b = currentBoss(S), phase = phaseOf(b);
+  const fb = factionBonuses(S), edge = 1 + 0.02 * (S.rift?.upgrades?.edge || 0), extractor = 1 + 0.02 * (S.rift?.upgrades?.extractor || 0);
+  const flux = useFlux && (S.flux || 0) > 0;
   let dmg = 0;
   let weakHit = false;
   for (const w of squadItems) {
-    let p = w.power * fb.arenaMult * fb.prestigeMult * fb.clanMult;
-    if (w.el?.n === b.weak) { p *= 1.6; weakHit = true; }
+    let p = w.power * fb.arenaMult * fb.prestigeMult * fb.clanMult * edge;
+    if (w.el?.n === b.weak) { p *= phase.weakMult; weakHit = true; }
     else if (w.el?.n === b.resist) p *= 0.65;
     dmg += p;
   }
-  dmg = Math.max(120, Math.round(dmg * mult * (0.9 + Math.random() * 0.25)));
-  if (useFlux && (S.flux || 0) > 0) {
+  const armor = flux ? Math.max(1, phase.damageMult) : phase.damageMult;
+  dmg = Math.max(120, Math.round(dmg * armor * mult * (0.9 + Math.random() * 0.25)));
+  if (flux) {
     S.flux--;
     dmg = Math.round(dmg * 1.45);
   }
   const left = Math.max(0, b.hp - dmg);
+  // Breaking into a new phase pays out on the spot: 300 ⚡ × phase number, 1 scrap, war points.
+  const phaseBreaks = [];
+  if (left > 0) for (let i = bossPhase(b); i < bossPhase({hp: left, maxHp: b.maxHp}); i++) {
+    const br = {phase: BOSS_PHASES[i], credits: Math.round(300 * i * extractor), scrap: 1, warPts: 40 * i};
+    phaseBreaks.push(br);
+    S.credits += br.credits; S.scrap = (S.scrap || 0) + br.scrap; S.warPts = (S.warPts || 0) + br.warPts;
+  }
   let killed = false, runeDrop = null;
+  const reward = Math.round(b.reward * extractor);
   if (left <= 0) {
     killed = true;
-    S.credits += b.reward;
+    S.credits += reward;
     S.flux = (S.flux || 0) + 1;
     S.scrap = (S.scrap || 0) + 2;
     S.warPts = (S.warPts || 0) + 150;
@@ -84,11 +101,11 @@ export function strikeRaidBoss(S, squadItems, useFlux = false, mult = 1) {
     const nextLv = b.lv + 1;
     const nextTpl = RAID_BOSSES[(nextLv - 1) % RAID_BOSSES.length];
     const nextScale = Math.pow(1.45, Math.floor((nextLv - 1) / RAID_BOSSES.length));
-    S.boss = {lv: nextLv, hp: Math.round(nextTpl.hp * nextScale)};
+    S.boss = {lv: nextLv, hp: Math.round(nextTpl.hp * nextScale), damage: 0};
   } else {
-    S.boss = {lv: b.lv, hp: left};
+    S.boss = {lv: b.lv, hp: left, damage: b.damage + dmg};
   }
-  return {dmg, weakHit, killed, reward: killed ? b.reward : 0, runeDrop, boss: currentBoss(S)};
+  return {dmg, weakHit, killed, phase, phaseBreaks, reward: killed ? reward : 0, runeDrop, boss: currentBoss(S)};
 }
 
 export function socketRune(S, itemId, runeUid) {

@@ -25,7 +25,7 @@ import {weaponThumb} from './weaponArt.js';
 import {initTelegram, shareDuelLink, tgHaptic} from '../services/telegram.js';
 import {factionBonuses, BLUEPRINTS, strikeRaidBoss, socketRune, doPrestige, currentBoss, bossPhase, COUNTER_MULT} from '../engine/rpg.js';
 import {applyVisualSettings, openSettingsModal, initFixerDrone, downloadWeaponCard} from '../fx/neonExtras.js';
-import {openOverclockModal, openTradeModal, syndicateArenaHtml, runesSubtabHtml, bossFluxBtn} from './v2Modals.js';
+import {openOverclockModal, openTradeModal, syndicateArenaHtml, runesSubtabHtml, bossFluxBtn, bossPhaseHtml} from './v2Modals.js';
 import {createBossStage} from './bossStage.js';
 import {RIFT_DEPTH, RIFT_ROUTES, RIFT_RELICS, RIFT_UPGRADES, startRun, resolveNode, fightGuardian, extract, collapse as riftCollapseRun, riftUpgradeCost, buyRiftUpgrade} from '../engine/rift.js';
 
@@ -823,8 +823,8 @@ function bossCard(b) {
   card.querySelector('.v2-hpbar i').style.width = pct;
   card.querySelector('.v2-hpbar u').style.width = pct;
   card.querySelector('.v2-hpbar span').textContent = `${fmt(b.hp)} / ${fmt(b.maxHp)} HP`;
-  const ph = card.querySelector('#bossPhase');
-  if (ph) ph.textContent = ROMAN[bossPhase(b)];
+  const ph = card.querySelector('#bossPhaseBox');
+  if (ph) ph.innerHTML = bossPhaseHtml(b);
   const slot = card.querySelector('#bossFluxSlot');
   if (slot) slot.innerHTML = bossFluxBtn(S);
 }
@@ -856,6 +856,10 @@ function bossHit(useFlux) {
   }
   rt.boss?.setState(r.boss);
   if (bossPhase(r.boss) > before) { sfx.siren(); tgHaptic('notify', 'warning', haptics); }
+  for (const br of r.phaseBreaks) {                                  // breaking a phase pays out on the spot
+    burst(bossCardEl(), 30, ['#00f0ff', '#ffffff', '#ffcc33']);
+    toast(`${useFlux ? '⚡ ФЛЮС ПРОБИЛ ФАЗУ' : '💥 ФАЗА ПРОБИТА'}! +${fmt(br.credits)} ⚡ · +${br.scrap} лом · ${br.phase.name}`);
+  }
   persist(); hud(); bossCard(r.boss);
 }
 

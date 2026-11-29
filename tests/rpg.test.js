@@ -20,3 +20,21 @@ test('a counter strike multiplies damage, and a kill rolls the boss over', () =>
     assert.ok(r.killed && S3.boss.lv === 2 && currentBoss(S3).hp === currentBoss(S3).maxHp && S3.credits > 0);
   } finally { Math.random = orig; }
 });
+
+test('phase rules: armour cuts 20% (flux pierces it), weakness grows per phase, breaking a phase pays out', async () => {
+  const {BOSS_PHASES} = await import('../src/engine/rpg.js');
+  const plain = [{power: 5000, el: {n: 'Сталь'}}], weak = [{power: 5000, el: {n: 'Ток'}}], orig = Math.random;
+  Math.random = () => 0.5;
+  try {
+    const hit = (hp, squad, flux = false) => strikeRaidBoss({flux: flux ? 1 : 0, credits: 0, boss: {lv: 1, hp}}, squad, flux).dmg;
+    const p1 = hit(8000, plain), p2 = hit(5000, plain);           // phase I (armour) vs phase II
+    assert.ok(Math.abs(p1 / p2 - 0.8) < 0.01, `${p1} vs ${p2}`);
+    assert.ok(Math.abs(hit(8000, plain, true) - p2 * 1.45) <= 1, 'flux ignores the armour');
+    assert.ok(Math.abs(hit(5000, weak) / p2 - 2) < 0.01 && Math.abs(hit(2000, weak) / hit(2000, plain) - 2.4) < 0.01);
+    const S = {flux: 0, credits: 0, boss: {lv: 1, hp: 7900}};
+    const r = strikeRaidBoss(S, [{power: 4000, el: {n: 'Сталь'}}]);   // 3280 dmg: an 8000-HP boss drops from phase I into II
+    assert.deepEqual(r.phaseBreaks.map(b => [b.phase.id, b.credits]), [['core', 300]]);
+    assert.equal(S.credits, 300); assert.equal(S.boss.damage, r.dmg);
+    assert.equal(BOSS_PHASES.length, 3);
+  } finally { Math.random = orig; }
+});

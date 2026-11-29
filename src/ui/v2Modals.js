@@ -1,7 +1,7 @@
 // v2.0 Modals & Views: Overclock Casino, P2P Black Market Trade Terminal, Factions, Clan & Raid Boss.
 import {TIERS, ROMAN} from '../config/gameData.js';
 import {nextOverclockInfo, attemptOverclock} from '../engine/overclock.js';
-import {FACTIONS, BLUEPRINTS, currentBoss, bossPhase, strikeRaidBoss, socketRune, canPrestige, doPrestige, factionBonuses} from '../engine/rpg.js';
+import {FACTIONS, BLUEPRINTS, currentBoss, bossPhase, BOSS_PHASES, strikeRaidBoss, socketRune, canPrestige, doPrestige, factionBonuses} from '../engine/rpg.js';
 import {createTradeSession, toggleTradeItem, setTradeCredits, connectBroker, canFinalize, finalizeTradeLocal, syncTradeRemote} from '../engine/trade.js';
 import {weaponThumb} from './weaponArt.js';
 import {sfx} from '../fx/audio.js';
@@ -322,6 +322,15 @@ export function openTradeModal(S, {user, persist, hud, toast, onDone}, initialCo
 }
 
 /* ================= SYNDICATE, CLAN & RAID BOSS HTML (FOR ARENA TAB) ================= */
+/** Phase block of the raid card: which phase, its rule, and the player's damage on this boss so far. */
+export function bossPhaseHtml(b) {
+  const i = bossPhase(b) - 1, ph = BOSS_PHASES[i];
+  return `<div class="v2-raid-phase-head"><span class="v2-tag amber">ФАЗА ${ROMAN[i + 1]} / III</span><b>${ph.name}</b></div>
+    <div class="v2-phase-track" role="img" aria-label="Фаза рейда ${i + 1} из 3">${BOSS_PHASES.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'active' : ''}"></i>`).join('')}</div>
+    <small>${ph.desc}</small>
+    <div class="v2-raid-damage">Твой урон по этой цели <b class="num">${fmt(b.damage || 0)}</b></div>`;
+}
+
 export const bossFluxBtn = S => (S.flux || 0) > 0
   ? `<button class="v2-btn v2-cyan" data-act="bossFlux">🧪 Флюс-удар ×1.45 (${S.flux})</button>`
   : `<button class="v2-btn v2-ghost" data-act="buyFlux">🧪 Купить Флюс (250 ⚡)</button>`;
@@ -346,7 +355,8 @@ export function syndicateArenaHtml(S, squadItems) {
         <p class="v2-boss-desc">${b.desc} ${weakReady ? '<b class="ok">✓ У тебя есть уязвимая стихия!</b>' : ''}</p>
         <canvas id="bossScene" class="boss-scene" aria-hidden="true"></canvas>
         <div class="v2-hpbar"><u style="width:${pct}%"></u><i style="width:${pct}%"></i><b class="mark" style="left:33.33%"></b><b class="mark" style="left:66.67%"></b><span class="num">${fmt(b.hp)} / ${fmt(b.maxHp)} HP</span></div>
-        <p class="small boss-hint">Фаза <b id="bossPhase">${ROMAN[bossPhase(b)]}</b> · Красное кольцо = заряд удара: бей в этот момент, и будет <b>КОНТРУДАР ×1.5</b>. Пропустишь — отряд оглушён.</p>
+        <div class="v2-raid-phase" id="bossPhaseBox">${bossPhaseHtml(b)}</div>
+        <p class="small boss-hint">Красное кольцо = заряд удара: бей в этот момент, и будет <b>КОНТРУДАР ×1.5</b>. Пропустишь — отряд оглушён.</p>
         <div class="v2-row2">
           <button class="v2-btn v2-hazard" data-act="bossStrike">⚔️ Удар по Боссу</button>
           <span id="bossFluxSlot">${bossFluxBtn(S)}</span>
