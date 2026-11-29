@@ -16,3 +16,11 @@ android/**/build/
 .playwright-mcp/
 
 .env.local
+
+# Release builds and the Play upload key: never in git
+release/
+android/keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
