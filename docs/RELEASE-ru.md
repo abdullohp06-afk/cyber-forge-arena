@@ -13,14 +13,14 @@ release/
 
 ## Google Play
 
-### Перед публикацией: реклама (блокер)
+### Перед публикацией: свои ID AdMob
 
-В Android-сборке не установлен AdMob, поэтому вместо рекламы показывается **тестовое окно** с таймером. В таком виде в Play выпускать нельзя.
+AdMob подключён (`@capacitor-community/admob` 8.5.1, окно согласия Google UMP для ЕС включено). Сейчас стоят **тестовые ID Google**: показывается реклама с пометкой «Test Ad», денег она не приносит. Перед выпуском:
 
-1. Заведи приложение в [AdMob](https://admob.google.com), создай два блока: вознаграждаемый и межстраничный.
-2. `npm i @capacitor-community/admob`, затем `npx cap sync android`.
-3. В `src/services/adBridge.js` замени тестовые ID Google в `ADMOB_IDS` на свои.
-4. В `android/app/src/main/AndroidManifest.xml` добавь свой App ID AdMob (`com.google.android.gms.ads.APPLICATION_ID`).
+1. В [AdMob](https://admob.google.com) добавь приложение (Android, пакет `uz.abdulloh.cyberforge`) и создай два блока: **вознаграждаемый** и **межстраничный**.
+2. App ID (`ca-app-pub-…~…`) впиши в `android/gradle.properties` → `ADMOB_APP_ID=`.
+3. ID блоков (`ca-app-pub-…/…`) впиши в `src/services/adBridge.js` → `ADMOB_IDS`. Как только там не тестовые ID, игра сама выключает тестовый режим.
+4. Пересобери (шаг 2 ниже). Свою рекламу на своём телефоне не нажимай: AdMob может заблокировать аккаунт за недействительные клики. Для проверки добавь телефон в тестовые устройства в консоли AdMob.
 
 ### 1. Ключ загрузки (один раз)
 

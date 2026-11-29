@@ -15,8 +15,10 @@ export const PLACEMENTS = {
   GYRO: 'gyro_respin',                 // Rewarded: re-spin the Гиро-Реактор after Сбой, or a rescue spin when credits are too low
 };
 
-// Google's public test unit ids. Replace with your own ids from the AdMob console before release.
+// AdMob ad unit ids. These are Google's public TEST units: they show real "Test Ad" creatives and pay nothing.
+// Before the Play release put your own unit ids here, and your App ID in android/gradle.properties (ADMOB_APP_ID).
 const ADMOB_IDS = {rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712'};
+const ADMOB_TEST = Object.values(ADMOB_IDS).some(id => id.startsWith('ca-app-pub-3940256099942544/'));
 
 export const log = [];   // every request and its outcome; read by tests and handy for debugging
 let busy = false;
@@ -50,22 +52,51 @@ const testProvider = {
   interstitial(placement) { return testModal(placement, false, Math.min(3000, this.durationMs)).then(() => false); },
 };
 
-// Android app: npm i @capacitor-community/admob && npx cap sync. Capacitor exposes native plugins on window.Capacitor.Plugins.
+// Android app (@capacitor-community/admob). Capacitor registers the native plugin on window.Capacitor.Plugins,
+// so the web builds never bundle it.
 const admobProvider = {
   name: 'admob',
   ready: null,
   plugin: () => window.Capacitor?.Plugins?.AdMob,
-  init() { return (this.ready ??= this.plugin().initialize({initializeForTesting: TEST_MODE})); },
+  /** Once per launch: start the SDK, then Google's UMP consent flow (the form only appears where the law requires it, e.g. the EU). */
+  init() {
+    return (this.ready ??= (async () => {
+      const p = this.plugin();
+      await p.initialize({initializeForTesting: ADMOB_TEST});
+      try {
+        const info = await p.requestConsentInfo();
+        if (info.isConsentFormAvailable && info.status === 'REQUIRED') await p.showConsentForm();
+      } catch (e) { log.push({type: 'consent', provider: 'admob', error: String(e)}); }
+    })());
+  },
+  /** Resolves when one of `events` fires; listeners are removed either way. */
+  async waitFor(events) {
+    const p = this.plugin(), subs = [];
+    // A lost close event must not leave the game paused forever: give up after 2 minutes.
+    const done = new Promise(resolve => { events.forEach(ev => subs.push(p.addListener(ev, () => resolve(ev)))); setTimeout(() => resolve('timeout'), 120000); });
+    return {done, off: async () => (await Promise.all(subs)).forEach(h => h?.remove?.())};
+  },
   async rewarded() {
     await this.init();
-    await this.plugin().prepareRewardVideoAd({adId: ADMOB_IDS.rewarded, isTesting: TEST_MODE});
-    const reward = await this.plugin().showRewardVideoAd();   // resolves with the reward item when watched to the end
-    return Boolean(reward);
+    const p = this.plugin();
+    let earned = false;
+    const reward = await p.addListener('onRewardedVideoAdReward', () => { earned = true; });
+    const closed = await this.waitFor(['onRewardedVideoAdDismissed', 'onRewardedVideoAdFailedToShow']);
+    try {
+      await p.prepareRewardVideoAd({adId: ADMOB_IDS.rewarded, isTesting: ADMOB_TEST});
+      await p.showRewardVideoAd();
+      await closed.done;                                           // the reward event fires before the ad closes
+      return earned;                                               // closed early: no reward
+    } finally { reward.remove(); closed.off(); }
   },
   async interstitial() {
     await this.init();
-    await this.plugin().prepareInterstitial({adId: ADMOB_IDS.interstitial, isTesting: TEST_MODE});
-    await this.plugin().showInterstitial();
+    const p = this.plugin(), closed = await this.waitFor(['interstitialAdDismissed', 'interstitialAdFailedToShow']);
+    try {
+      await p.prepareInterstitial({adId: ADMOB_IDS.interstitial, isTesting: ADMOB_TEST});
+      await p.showInterstitial();
+      await closed.done;
+    } finally { closed.off(); }
     return false;
   },
 };
