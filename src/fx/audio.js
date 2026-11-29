@@ -42,6 +42,9 @@ export const sfx = {
   crack: () => { for (let i = 0; i < 4; i++) tone(1900 - i * 320, 0.05, 'square', 0.03, i * 0.03); },
   temperOk: () => [784, 1175, 1568].forEach((f, i) => tone(f, 0.25, 'triangle', 0.06, i * 0.05)),
   temperFail: () => tone(150, 0.28, 'sawtooth', 0.04, 0, 90),
+  deadEye: () => { tone(320, 0.45, 'sawtooth', 0.04, 0, 70); [0, 0.22, 0.8, 1.02].forEach((w, i) => tone(i % 2 ? 48 : 58, 0.12, 'sine', 0.13, w)); },  // time drops, heartbeat
+  mark: () => { tone(1900, 0.03, 'square', 0.03); tone(620, 0.07, 'triangle', 0.05, 0.01); },
+  quest: () => [392, 523, 659, 784].forEach((f, i) => tone(f, 0.55, 'sine', 0.045, i * 0.09)),        // low chime for a finished contract
   warn: () => { tone(880, 0.07, 'square', 0.03); tone(880, 0.07, 'square', 0.03, 0.13); },          // boss wind-up: two short beeps
   slam: () => { tone(80, 0.35, 'sawtooth', 0.07, 0, 32); tone(46, 0.5, 'sine', 0.09); tone(1200, 0.04, 'square', 0.02); },
   counter: () => { tone(1500, 0.04, 'square', 0.03); [660, 990, 1320].forEach((f, i) => tone(f, 0.16, 'triangle', 0.05, 0.03 + i * 0.04)); },

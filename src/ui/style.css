@@ -800,3 +800,63 @@ body.od .lever-glass i { background: repeating-linear-gradient(90deg, #ffcc33 0 
 /* the HUD plate is a flex item: without min-width:0 its intrinsic width wins and it rides over the counters */
 .hud-center, .hud .plate { min-width: 0; max-width: 100%; }
 .hud .plate b, .hud .plate small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Dead Eye (RDR2): sepia slow-mo and three targets to paint ---------- */
+.duel-scene-wrap { position: relative; }
+.view.duel .duel-scene { transition: filter .25s; }
+.view.duel.deadeye-on .duel-scene { filter: sepia(.9) saturate(1.5) contrast(1.15) brightness(.9); }
+.deadeye { position: absolute; inset: 0; z-index: 5;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(60, 10, 0, .65) 100%); }
+.deadeye-cap { position: absolute; top: 6px; left: 0; right: 0; margin: 0; text-align: center;
+  font: 900 12px/1 var(--display); letter-spacing: .2em; color: #ffd27a; text-shadow: 0 0 8px #000, 0 0 2px #000; }
+.deadeye-mark { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; padding: 0; border-radius: 50%;
+  border: 2px solid #ff3b30; background: rgba(255, 59, 48, .12); cursor: crosshair; touch-action: manipulation;
+  box-shadow: 0 0 0 4px rgba(255, 59, 48, .18); animation: deMark .5s ease-in-out infinite alternate; }
+.deadeye-mark::before, .deadeye-mark::after { content: ''; position: absolute; left: 50%; top: 50%; width: 60%; height: 2px;
+  background: #ff3b30; transform: translate(-50%, -50%); }
+.deadeye-mark::after { transform: translate(-50%, -50%) rotate(90deg); }
+.deadeye-mark.hit { animation: none; background: #ff3b30; border-color: #fff; }
+.deadeye-mark.hit::before { background: #fff; transform: translate(-50%, -50%) rotate(45deg); width: 80%; }
+.deadeye-mark.hit::after { background: #fff; transform: translate(-50%, -50%) rotate(-45deg); width: 80%; }
+@keyframes deMark { to { transform: scale(.82); } }
+
+/* ---------- GTA result: МИССИЯ ВЫПОЛНЕНА / ПОТРАЧЕНО ---------- */
+.result .res-title { font-size: clamp(24px, 8vw, 40px); overflow-wrap: anywhere; }
+.result.win .res-title { animation: missionIn .6s cubic-bezier(.2, 1.4, .4, 1) both; }
+.res-respect { text-align: center; font: 900 14px/1 var(--display); letter-spacing: .3em; color: #fff;
+  animation: missionIn .5s .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+.res-respect b { color: #34d399; }
+.result.lose .res-title { font-family: Impact, 'Arial Black', var(--display); letter-spacing: .04em; color: #c8102e;
+  text-shadow: 0 3px 0 #000, 0 0 30px rgba(200, 16, 46, .5); animation: wasted 1.6s ease-out both; }
+.result.lose .res-score, .result.lose .res-rows { filter: grayscale(1); animation: wastedFade 1.6s ease-out both; }
+.res-rows .num.pop { animation: numPop .3s ease-out; }
+@keyframes missionIn { from { opacity: 0; transform: translateX(-30px) skewX(-12deg); letter-spacing: .4em; } }
+@keyframes wasted { from { opacity: 0; transform: scale(1.6); filter: blur(6px); } 40% { opacity: 1; } }
+@keyframes wastedFade { from { filter: grayscale(0); opacity: .4; } }
+@keyframes numPop { 50% { transform: scale(1.35); color: #fff; } }
+
+/* ---------- Witcher 3 quest notice ---------- */
+.quest-banner { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; z-index: 80; display: flex; gap: 10px; align-items: center;
+  width: min(360px, calc(100vw - 32px)); padding: 10px 14px; transform: translateX(-50%); pointer-events: none;
+  background: linear-gradient(90deg, rgba(20, 14, 6, .95), rgba(40, 28, 10, .95)); border: 1px solid #c8a35a; border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .6), inset 0 0 18px rgba(200, 163, 90, .15); animation: questIn 2.9s ease both; }
+.quest-banner i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #c8a35a;
+  background: radial-gradient(circle, #ffe7a3 0 18%, #6b4a14 20% 55%, #1c1206 58%); box-shadow: 0 0 12px #c8a35a88; }
+.quest-banner div { display: grid; gap: 2px; min-width: 0; }
+.quest-banner b { font: 900 12px/1.1 var(--display); letter-spacing: .18em; color: #e8c578; }
+.quest-banner span { font-size: 13px; color: #fff; overflow-wrap: anywhere; }
+.quest-banner small { font-size: 11px; color: #c9b48a; }
+@keyframes questIn { 0% { opacity: 0; transform: translate(-50%, -24px); } 10%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -12px); } }
+
+/* ---------- GTA money ticker ---------- */
+#credits { display: inline-block; }
+#credits.gain { animation: cashGain .5s ease-out; }
+#credits.spend { animation: cashSpend .5s ease-out; }
+@keyframes cashGain { 30% { color: #34d399; text-shadow: 0 0 10px #34d399; transform: scale(1.15); } }
+@keyframes cashSpend { 30% { color: #f87171; transform: scale(.92); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .deadeye-mark, .result .res-title, .res-respect, .result.lose .res-score, .result.lose .res-rows, .res-rows .num.pop,
+  #credits.gain, #credits.spend { animation: none; }
+  .quest-banner { animation: none; }
+}

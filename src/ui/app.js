@@ -68,8 +68,26 @@ function toast(text) {
   el.className = 'toast'; el.textContent = text;
   $('#toasts').append(el); setTimeout(() => el.remove(), 2600);
 }
+const creditsText = v => v >= 1e7 ? `${(v / 1e6).toLocaleString('ru-RU', {maximumFractionDigits: 1})} млн` : fmt(v);
+let shownCredits = null, creditsRaf = 0;
+/** The credit counter rolls to its new value (GTA cash ticker) and flashes green on gain, red on spend. */
+function rollCredits() {
+  const el = $('#credits'), to = S.credits, from = shownCredits;
+  if (from === to) return;
+  cancelAnimationFrame(creditsRaf);
+  if (from === null || REDUCED) { shownCredits = to; el.textContent = creditsText(to); return; }
+  el.classList.remove('gain', 'spend'); void el.offsetWidth; el.classList.add(to > from ? 'gain' : 'spend');
+  const t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / 450);
+    shownCredits = k < 1 ? Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))) : to;
+    el.textContent = creditsText(shownCredits);
+    if (k < 1) creditsRaf = requestAnimationFrame(step);
+  };
+  creditsRaf = requestAnimationFrame(step);
+}
 function hud() {
-  $('#credits').textContent = S.credits >= 1e7 ? `${(S.credits / 1e6).toLocaleString('ru-RU', {maximumFractionDigits: 1})} млн` : fmt(S.credits);
+  rollCredits();
   $('#trophies').textContent = fmt(S.trophies);
   $('#mute').innerHTML = icon(S.muted ? 'mute' : 'sound');
   $('#mute').setAttribute('aria-label', S.muted ? 'Включить звук' : 'Выключить звук');
@@ -82,7 +100,23 @@ function payReward(r) {
   if (r.box) S.boxes[r.box]++;
 }
 function progress(k, add, isMax = false) {
-  for (const c of S.contracts) if (c.k === k && c.p < c.n) c.p = Math.min(c.n, isMax ? Math.max(c.p, add) : c.p + add);
+  for (const c of S.contracts) if (c.k === k && c.p < c.n) {
+    c.p = Math.min(c.n, isMax ? Math.max(c.p, add) : c.p + add);
+    if (c.p >= c.n) questBanner('КОНТРАКТ ВЫПОЛНЕН', CONTRACTS.find(x => x.k === c.k)?.t(c.n) ?? '', `Награда ждёт в Квестах: +${fmt(c.reward)} ⚡`);
+  }
+}
+/** Witcher 3 style notice: a medallion plate slides in at the top. Queued, so two completions never overlap. */
+let questQueue = Promise.resolve();
+function questBanner(title, line, sub = '') {
+  questQueue = questQueue.then(() => new Promise(done => {
+    const n = document.createElement('div');
+    n.className = 'quest-banner'; n.setAttribute('role', 'status');
+    n.innerHTML = '<i aria-hidden="true"></i><div><b></b><span></span><small></small></div>';
+    n.querySelector('b').textContent = title; n.querySelector('span').textContent = line; n.querySelector('small').textContent = sub;
+    document.body.append(n);
+    sfx.quest(); tgHaptic('notify', 'success', S.settings?.haptics !== false);
+    setTimeout(() => { n.remove(); done(); }, REDUCED ? 2200 : 2900);
+  }));
 }
 /** Каталог находок: records the artifact's names; a first-ever name gets a toast and a coin chime (never for the auto-hammer). */
 function discover(a, loud) {
@@ -797,7 +831,7 @@ function bossHit(useFlux) {
   if (now < (rt.bossStun || 0)) { sfx.temperFail(); shake(bossCardEl()); return; }
   if (now - (rt.bossLast || 0) < 280) return;                         // swing recovery: each blow has weight, and an autoclicker gains nothing
   rt.bossLast = now;
-  const counter = !!rt.boss?.telegraphing(), before = bossPhase(currentBoss(S)), haptics = S.settings?.haptics !== false;
+  const bossName = currentBoss(S).name, counter = !!rt.boss?.telegraphing(), before = bossPhase(currentBoss(S)), haptics = S.settings?.haptics !== false;
   const r = strikeRaidBoss(S, sq, useFlux, counter ? COUNTER_MULT : 1);
   rt.boss?.hit({text: fmt(r.dmg), counter, flux: useFlux, weak: r.weakHit});
   sfx.impact(counter || useFlux ? 2 : 1);
@@ -808,7 +842,7 @@ function bossHit(useFlux) {
     rt.boss?.kill();
     sfx.victory(); burst(bossCardEl() ?? $('#screen'), 40, ['#f59e0b', '#ffffff', '#ffcc33']); screenSlice('#ffe066');
     tgHaptic('notify', 'success', haptics);
-    toast(`🏆 Босс повержен! +${fmt(r.reward)} ⚡ и Чип-Руна «${r.runeDrop.name}»!`);
+    questBanner('БЕСТИАРИЙ ПОПОЛНЕН', `${bossName} повержен`, `+${fmt(r.reward)} ⚡ · Чип-Руна «${r.runeDrop.name}»`);
     persist(); hud();
     setTimeout(() => { if (rt.tab === 'arena' && !rt.duel) renderArena(); }, 1400);
     return;
@@ -838,7 +872,7 @@ function renderDuel() {
       <div class="duel-timer num" id="dTimer">10.0</div>
       <div class="fighter opp"><div class="f-head"><b class="num" id="dOpp">0</b><span id="oppName"></span></div><div class="bar"><i id="barOpp"></i></div></div>
     </div>
-    <canvas id="duelScene" class="duel-scene" aria-hidden="true"></canvas>
+    <div class="duel-scene-wrap"><canvas id="duelScene" class="duel-scene" aria-hidden="true"></canvas><div class="deadeye" id="deadeye" hidden></div></div>
     <div class="duel-bar">
       <div class="duel-abilities" role="group" aria-label="Умения">${ARENA.abilities.map((a, i) =>
         `<button class="ability" id="ab-${a.id}" data-act="duelAbility" data-id="${i}" style="--cd:0">
@@ -872,7 +906,8 @@ function duelFrame(now) {
   const d = rt.duel;
   const real = d.lastReal ? Math.min(100, now - d.lastReal) : 0;        // a backgrounded tab must not dump seconds into one frame
   d.lastReal = now;
-  d.el = Math.min(ARENA.duelMs, d.el + real * d.speed);
+  if (d.deadEye && now >= d.deadEye.until) fireDeadEye();
+  d.el = Math.min(ARENA.duelMs, d.el + real * d.speed * (d.deadEye ? DEAD_EYE.slow : 1));   // Dead Eye: duel time crawls
   const p = d.el / ARENA.duelMs;
 
   const step = 1000 / ARENA.autoPerSec, tp = tapPower(S.up.strike);     // the blades trade blows on their own
@@ -920,8 +955,9 @@ function duelAbility(idx) {
     d.shieldUntil = d.el + ab.ms;
     rt.duelStage?.guard(ab.ms / d.speed);
     sfx.lock(); floatNum(scene, 'ЩИТ'); vibrate(18);
-  } else {
-    const dmg = tapPower(S.up.strike) * ab.mult, ult = ab.id === 'ult';
+  } else if (ab.id === 'ult') startDeadEye(d);
+  else {
+    const dmg = tapPower(S.up.strike) * ab.mult, ult = false;
     d.player += dmg;
     rt.duelStage?.hit(1, ult ? 2.4 : 1.4);
     floatNum(scene, `${fmt(dmg)}${ult ? ' КРИТ!' : ''}`, ult ? 'crit' : '');
@@ -933,8 +969,63 @@ function duelAbility(idx) {
   duelControls();
 }
 
+/* Dead Eye (RDR2): the ult slows time and paints three targets on the rival's blade. Tap them, then the volley fires:
+   a painted mark hits for 1.5x its share of the ult, a missed one for 0.5x. All three painted beats the old flat ult. */
+const DEAD_EYE = {ms: 1700, slow: 0.2, marks: 3, painted: 1.5, missed: 0.5};
+
+function startDeadEye(d) {
+  const box = $('#deadeye');
+  d.deadEye = {until: performance.now() + DEAD_EYE.ms, painted: 0};
+  rt.duelStage?.setTimeScale(DEAD_EYE.slow);
+  $('.view.duel')?.classList.add('deadeye-on');
+  if (box) {
+    box.hidden = false;
+    box.innerHTML = '<p class="deadeye-cap">МЁРТВЫЙ ГЛАЗ · отметь цели</p>' + Array.from({length: DEAD_EYE.marks}, (_, i) =>
+      `<button class="deadeye-mark" data-act="deMark" data-id="${i}" aria-label="Отметить цель ${i + 1}" style="left:${56 + Math.random() * 32}%;top:${24 + Math.random() * 52}%"></button>`).join('');
+    box.querySelector('.deadeye-mark')?.focus({preventScroll: true});
+  }
+  sfx.deadEye(); vibrate(30);
+}
+
+function markDeadEye(btn) {
+  const d = rt.duel;
+  if (!d?.deadEye || !btn || btn.classList.contains('hit')) return;
+  btn.classList.add('hit'); btn.disabled = true;
+  d.deadEye.painted++;
+  sfx.mark(); vibrate(12);
+  if (d.deadEye.painted >= DEAD_EYE.marks) fireDeadEye();
+}
+
+/** The volley. instant: the duel is ending right now, so the damage lands without the staggered show. */
+function fireDeadEye(instant = false) {
+  const d = rt.duel, de = d?.deadEye;
+  if (!de) return;
+  d.deadEye = null;
+  rt.duelStage?.setTimeScale(1);
+  $('.view.duel')?.classList.remove('deadeye-on');
+  const box = $('#deadeye');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+  const share = tapPower(S.up.strike) * ARENA.abilities.find(a => a.id === 'ult').mult / DEAD_EYE.marks;
+  const shots = Array.from({length: DEAD_EYE.marks}, (_, i) => Math.round(share * (i < de.painted ? DEAD_EYE.painted : DEAD_EYE.missed)));
+  if (instant) { d.player += shots.reduce((a, b) => a + b, 0); return; }
+  const perfect = de.painted >= DEAD_EYE.marks, scene = $('#duelScene');
+  shots.forEach((dmg, i) => setTimeout(() => {
+    if (rt.duel !== d || d.done) return;
+    d.player += dmg;
+    const last = i === shots.length - 1;
+    rt.duelStage?.hit(1, last ? 2.4 : 1.5);
+    floatNum(scene, fmt(dmg), last && perfect ? 'crit' : '');
+    sfx.impact(last ? 2 : 1.4); vibrate(last ? [60, 40, 120] : 20);
+    if (last) {
+      if (perfect) { floatNum(scene, 'ИДЕАЛЬНО!', 'crit'); sfx.siren(); screenSlice('#ff3366'); burst(scene, 90, ['#ff3366', '#ffcc33', '#ffffff']); }
+      shake($('#screen'), perfect);
+    }
+  }, i * 130));
+}
+
 function finishDuel() {
   const d = rt.duel;
+  fireDeadEye(true);
   d.done = true;
   rt.duelStage?.stop(); rt.duelStage = null;
   const out = d.result = duelOutcome(d.player, d.opp, {trophies: S.trophies, streak: S.streak, locMult: curLoc().mult});
@@ -953,11 +1044,12 @@ function finishDuel() {
 function renderResult() {
   const d = rt.duel, o = d.result;
   $('#screen').innerHTML = `<section class="view duel result ${o.win ? 'win' : 'lose'}">
-    <div class="res-title">${o.win ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'}</div>
+    <div class="res-title">${o.win ? 'МИССИЯ ВЫПОЛНЕНА' : 'ПОТРАЧЕНО'}</div>
+    ${o.win ? `<div class="res-respect">РЕСПЕКТ <b>↑</b></div>` : ''}
     <div class="res-score num">${fmt(d.player)} : ${fmt(d.opp.total)}</div>
     <div class="res-rows card">
-      <div class="row"><span class="grow">Кубки</span><b class="num">${o.dTrophies >= 0 ? '+' : ''}${o.dTrophies}</b></div>
-      <div class="row"><span class="grow">Кредиты</span><b class="num">+${fmt(o.credits)}</b></div>
+      <div class="row"><span class="grow">Кубки</span><b class="num" data-count="${o.dTrophies}" data-sign="1">${o.dTrophies >= 0 ? '+' : ''}${o.dTrophies}</b></div>
+      <div class="row"><span class="grow">Кредиты</span><b class="num" data-count="${o.credits}" data-plus="1">+${fmt(o.credits)}</b></div>
       ${o.win && S.streak > 1 ? `<div class="row"><span class="grow">Серия побед</span><b class="num">${S.streak}</b></div>` : ''}
       ${d.reflected ? `<div class="row"><span class="grow">Отражено щитом</span><b class="num">${fmt(d.reflected)}</b></div>` : ''}
     </div>
@@ -966,6 +1058,25 @@ function renderResult() {
     ${!o.win ? '<p class="small center">Совет: закрой замком сильный индекс и перекуй остальное — отряд станет мощнее.</p>' : ''}
     <button class="forgebtn" data-act="duelDone">ПРОДОЛЖИТЬ</button>
   </section>`;
+  countUp();
+}
+
+/** Rewards tick up one after another with a register click (GTA payout / Balatro scoring). The final text was rendered first. */
+function countUp() {
+  if (REDUCED) return;
+  document.querySelectorAll('#screen [data-count]').forEach((el, i) => {
+    const to = +el.dataset.count, t0 = performance.now() + 250 + i * 380;
+    const txt = v => `${el.dataset.plus || (el.dataset.sign && v >= 0) ? '+' : ''}${fmt(v)}`;
+    el.textContent = txt(0);
+    const step = now => {
+      if (!el.isConnected) return;
+      const k = Math.max(0, Math.min(1, (now - t0) / 600));
+      el.textContent = txt(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k > 0 && k < 1 && Math.random() < 0.35) sfx.tick();
+      if (k < 1) requestAnimationFrame(step); else { el.classList.add('pop'); if (to) sfx.coin(); }
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 async function doubleReward() {
@@ -1341,6 +1452,7 @@ const ACTIONS = {
   },
   duel: () => startDuel(),
   duelAbility: id => duelAbility(id),
+  deMark: id => markDeadEye($(`#deadeye [data-id="${+id}"]`)),
   duelSpeed: id => {
     const d = rt.duel;
     rt.duelSpeed = +id;                                               // remembered for the next duel too

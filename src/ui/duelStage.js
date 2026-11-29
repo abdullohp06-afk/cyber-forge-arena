@@ -8,7 +8,7 @@ import {photoLayout} from './locationArt.js';
 export function createDuelStage(canvas, mine, theirs) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ctx = canvas.getContext('2d');
-  let fit = null, W = 0, H = 0, raf = 0, running = false, last = 0, t = 0, target = 0.5, shown = 0.5, push = 0, shake = 0, cy = 0, sparks = [], rings = [], hits = 0, guardUntil = 0, freezeUntil = 0, flash = 0;
+  let fit = null, W = 0, H = 0, raf = 0, running = false, last = 0, t = 0, target = 0.5, shown = 0.5, push = 0, shake = 0, cy = 0, sparks = [], rings = [], hits = 0, guardUntil = 0, freezeUntil = 0, flash = 0, timeScale = 1;
   // Dust in the air at three depths: it drifts against the clash, so the scene reads as a room, not a flat card.
   const motes = Array.from({length: reduced ? 0 : 28}, (_, i) => ({x: Math.random(), y: Math.random(), z: 0.3 + (i % 3) * 0.35, s: 0.8 + Math.random() * 1.6}));
 
@@ -38,7 +38,7 @@ export function createDuelStage(canvas, mine, theirs) {
   function frame(now) {
     if (!running) return;
     if (!canvas.isConnected) { running = false; return; }
-    const dt = now < freezeUntil ? 0 : Math.min(50, now - last), f = dt / 16.7;   // hit-stop: the scene holds on a heavy blow
+    const dt = now < freezeUntil ? 0 : Math.min(50, now - last) * timeScale, f = dt / 16.7;   // hit-stop: the scene holds on a heavy blow
     last = now; t += dt / 1000;
     flash *= Math.pow(0.85, f);
     shown += (target - shown) * Math.min(1, 0.12 * f);
@@ -111,6 +111,8 @@ export function createDuelStage(canvas, mine, theirs) {
     start() { if (running) return; running = true; resize(); last = performance.now(); raf = requestAnimationFrame(frame); },
     stop() { running = false; cancelAnimationFrame(raf); },
     resize,
+    /** Dead Eye: the scene runs at a fraction of real time. */
+    setTimeScale(s) { timeScale = s; },
     setRatio(r) { target = Math.min(1, Math.max(0, r)); },               // player share of the total power
     /** One lunge. side: 1 = my blade drives in, -1 = the rival's. power scales the sparks and the recoil. */
     hit(side = 1, power = 1) {
