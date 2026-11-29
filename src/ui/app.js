@@ -23,9 +23,10 @@ import {createDuelStage} from './duelStage.js';
 import {playCaseOpen} from './caseOpen.js';
 import {weaponThumb} from './weaponArt.js';
 import {initTelegram, shareDuelLink, tgHaptic} from '../services/telegram.js';
-import {factionBonuses, BLUEPRINTS, strikeRaidBoss, socketRune, doPrestige} from '../engine/rpg.js';
+import {factionBonuses, BLUEPRINTS, strikeRaidBoss, socketRune, doPrestige, currentBoss, bossPhase, COUNTER_MULT} from '../engine/rpg.js';
 import {applyVisualSettings, openSettingsModal, initFixerDrone, downloadWeaponCard} from '../fx/neonExtras.js';
-import {openOverclockModal, openTradeModal, syndicateArenaHtml, runesSubtabHtml} from './v2Modals.js';
+import {openOverclockModal, openTradeModal, syndicateArenaHtml, runesSubtabHtml, bossFluxBtn} from './v2Modals.js';
+import {createBossStage} from './bossStage.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const fmt = n => Math.floor(n).toLocaleString('ru-RU');
@@ -731,6 +732,7 @@ function renderArena() {
       <ol class="board" id="globalTop"><li class="small">Загрузка…</li></ol>` : ''}
     ${syndicateArenaHtml(S, sq)}
   </section>`;
+  mountBoss();
   if (!ONLINE) return;
   $('#nickInput').value = nickname();
   fetchOpponent(S.trophies).then(r => { rt.nextOpp = r?.opponent ? {p: r.opponent, at: Date.now()} : null; });   // the next duel meets a real player
@@ -747,6 +749,73 @@ function renderArena() {
       list.append(li);
     }
   });
+}
+
+/* ---------- raid boss ---------- */
+
+function bossCardEl() { return $('#screen .v2-boss-card'); }
+
+/** Boss scene under the arena tab. The telegraph lights the strike button; a slam you didn't counter stuns the squad. */
+function mountBoss() {
+  rt.boss?.stop(); rt.boss = null;
+  const cv = $('#bossScene');
+  if (!cv) return;
+  const haptics = () => S.settings?.haptics !== false;
+  rt.boss = createBossStage(cv, currentBoss(S), {
+    onTele: () => { bossCardEl()?.classList.add('tele'); sfx.warn(); tgHaptic('select', 'light', haptics()); },
+    onSlam: () => {
+      const card = bossCardEl();
+      card?.classList.remove('tele'); card?.classList.add('stunned');
+      rt.bossStun = performance.now() + 900;
+      sfx.slam(); tgHaptic('impact', 'heavy', haptics()); shake($('#screen'));
+      setTimeout(() => bossCardEl()?.classList.remove('stunned'), 900);
+    },
+  });
+  rt.boss.start();
+}
+
+/** HP bar, phase and flux button in place: a full re-render would restart the boss's rhythm. */
+function bossCard(b) {
+  const card = bossCardEl();
+  if (!card) return;
+  const pct = Math.max(0, Math.min(100, b.hp / b.maxHp * 100)) + '%';
+  card.querySelector('.v2-hpbar i').style.width = pct;
+  card.querySelector('.v2-hpbar u').style.width = pct;
+  card.querySelector('.v2-hpbar span').textContent = `${fmt(b.hp)} / ${fmt(b.maxHp)} HP`;
+  const ph = card.querySelector('#bossPhase');
+  if (ph) ph.textContent = ROMAN[bossPhase(b)];
+  const slot = card.querySelector('#bossFluxSlot');
+  if (slot) slot.innerHTML = bossFluxBtn(S);
+}
+
+function bossHit(useFlux) {
+  const sq = squad(S.arsenal);
+  if (!sq.length) { toast('Сначала выкуй хотя бы 1 артефакт в Арсенал!'); return; }
+  if (useFlux && (S.flux || 0) <= 0) return;
+  const now = performance.now();
+  if (rt.boss?.dead()) return;                                         // the kill animation is playing; the next boss is on its way
+  if (now < (rt.bossStun || 0)) { sfx.temperFail(); shake(bossCardEl()); return; }
+  if (now - (rt.bossLast || 0) < 280) return;                         // swing recovery: each blow has weight, and an autoclicker gains nothing
+  rt.bossLast = now;
+  const counter = !!rt.boss?.telegraphing(), before = bossPhase(currentBoss(S)), haptics = S.settings?.haptics !== false;
+  const r = strikeRaidBoss(S, sq, useFlux, counter ? COUNTER_MULT : 1);
+  rt.boss?.hit({text: fmt(r.dmg), counter, flux: useFlux, weak: r.weakHit});
+  sfx.impact(counter || useFlux ? 2 : 1);
+  if (counter) { sfx.counter(); tgHaptic('notify', 'success', haptics); bossCardEl()?.classList.remove('tele'); }
+  else tgHaptic('impact', useFlux ? 'heavy' : 'medium', haptics);
+  if (useFlux) sfx.temperOk();
+  if (r.killed) {
+    rt.boss?.kill();
+    sfx.victory(); burst(bossCardEl() ?? $('#screen'), 40, ['#f59e0b', '#ffffff', '#ffcc33']); screenSlice('#ffe066');
+    tgHaptic('notify', 'success', haptics);
+    toast(`🏆 Босс повержен! +${fmt(r.reward)} ⚡ и Чип-Руна «${r.runeDrop.name}»!`);
+    persist(); hud();
+    setTimeout(() => { if (rt.tab === 'arena' && !rt.duel) renderArena(); }, 1400);
+    return;
+  }
+  rt.boss?.setState(r.boss);
+  if (bossPhase(r.boss) > before) { sfx.siren(); tgHaptic('notify', 'warning', haptics); }
+  persist(); hud(); bossCard(r.boss);
 }
 
 function startDuel() {
@@ -873,7 +942,7 @@ function finishDuel() {
   S.trophies = Math.max(0, S.trophies + out.dTrophies); S.streak = out.streak;
   S.stats.maxStreak = Math.max(S.stats.maxStreak ?? 0, S.streak);
   S.stats.duels++; out.win ? S.stats.wins++ : S.stats.losses++;
-  if (out.win) progress('wins', 1);
+  if (out.win) { progress('wins', 1); S.warPts = (S.warPts || 0) + 25; }
   addCredits(out.credits);
   S.bots = tickBots(S.bots);
   persist(); hud(); renderResult();
@@ -1214,28 +1283,17 @@ const ACTIONS = {
     downloadWeaponCard(a, rt.tgUser?.name || nickname() || 'Кибер-Мастер');
     toast('📸 Карточка оружия сохранена! Кидай в Telegram-чат.');
   },
-  bossStrike: () => {
-    const sq = squad(S.arsenal);
-    if (!sq.length) { toast('Сначала выкуй хотя бы 1 артефакт в Арсенал!'); return; }
-    const r = strikeRaidBoss(S, sq, false);
-    sfx.impact(1); tgHaptic('impact', 'medium', S.settings?.haptics !== false);
-    if (r.killed) {
-      sfx.victory(); burst($('#screen'), 34, ['#f59e0b', '#ffffff', '#ffcc33']);
-      toast(`🏆 Босс повержен! +${fmt(r.reward)} ⚡ и Чип-Руна «${r.runeDrop.name}»!`);
-    } else toast(`⚔️ Урон по боссу: ${fmt(r.dmg)}${r.weakHit ? ' (УЯЗВИМОСТЬ ×1.6!)' : ''}`);
-    persist(); hud(); renderArena();
+  bossStrike: () => bossHit(false),
+  buyFlux: () => {
+    const cost = 250;
+    if (S.credits < cost) { toast(`Нужно ${fmt(cost)} ⚡ для покупки Флюса`); return; }
+    S.credits -= cost;
+    S.flux = (S.flux || 0) + 2;
+    sfx.coin();
+    toast('🧪 Куплено +2 Флюса для рейдов!');
+    persist(); hud(); bossCard(currentBoss(S));
   },
-  bossFlux: () => {
-    const sq = squad(S.arsenal);
-    if (!sq.length || (S.flux || 0) <= 0) return;
-    const r = strikeRaidBoss(S, sq, true);
-    sfx.temperOk(); tgHaptic('impact', 'heavy', S.settings?.haptics !== false);
-    if (r.killed) {
-      sfx.victory(); burst($('#screen'), 38, ['#00ff9d', '#00f0ff', '#ffffff']);
-      toast(`🏆 Флюс-удар добил босса! +${fmt(r.reward)} ⚡ и Руна «${r.runeDrop.name}»!`);
-    } else toast(`🧪 Флюс-удар ×1.45! Урон: ${fmt(r.dmg)}`);
-    persist(); hud(); renderArena();
-  },
+  bossFlux: () => bossHit(true),
   pickFaction: id => {
     S.faction = id; sfx.coin(); tgHaptic('select', 'light', S.settings?.haptics !== false);
     toast('Синдикат выбран! Бонус активен.'); persist(); renderArena();
@@ -1458,7 +1516,7 @@ export function start() {
     if (!l && b.disabled) renderShop(); else if (l) b.innerHTML = `<span class="num">${mmss(l)}</span>`;
   }, 1000);
   requestAnimationFrame(frame);
-  addEventListener('resize', () => { rt.stage?.resize(); rt.duelStage?.resize(); rt.wheel?.resize(); });
+  addEventListener('resize', () => { rt.stage?.resize(); rt.duelStage?.resize(); rt.wheel?.resize(); rt.boss?.resize(); });
   onAdPause(on => setPaused(on || document.hidden));
   document.addEventListener('visibilitychange', () => { setPaused(document.hidden); if (document.hidden) cloudFlush(true); });
   addEventListener('pagehide', () => cloudFlush(true));             // closing the tab: the last progress still reaches the server

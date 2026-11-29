@@ -8,7 +8,9 @@ import {photoLayout} from './locationArt.js';
 export function createDuelStage(canvas, mine, theirs) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ctx = canvas.getContext('2d');
-  let fit = null, W = 0, H = 0, raf = 0, running = false, last = 0, t = 0, target = 0.5, shown = 0.5, push = 0, shake = 0, cy = 0, sparks = [], rings = [], hits = 0, guardUntil = 0;
+  let fit = null, W = 0, H = 0, raf = 0, running = false, last = 0, t = 0, target = 0.5, shown = 0.5, push = 0, shake = 0, cy = 0, sparks = [], rings = [], hits = 0, guardUntil = 0, freezeUntil = 0, flash = 0;
+  // Dust in the air at three depths: it drifts against the clash, so the scene reads as a room, not a flat card.
+  const motes = Array.from({length: reduced ? 0 : 28}, (_, i) => ({x: Math.random(), y: Math.random(), z: 0.3 + (i % 3) * 0.35, s: 0.8 + Math.random() * 1.6}));
 
   function resize() {
     const r = canvas.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
@@ -36,8 +38,9 @@ export function createDuelStage(canvas, mine, theirs) {
   function frame(now) {
     if (!running) return;
     if (!canvas.isConnected) { running = false; return; }
-    const dt = Math.min(50, now - last), f = dt / 16.7;
+    const dt = now < freezeUntil ? 0 : Math.min(50, now - last), f = dt / 16.7;   // hit-stop: the scene holds on a heavy blow
     last = now; t += dt / 1000;
+    flash *= Math.pow(0.85, f);
     shown += (target - shown) * Math.min(1, 0.12 * f);
     push *= Math.pow(0.82, f); shake *= Math.pow(0.8, f);
     for (const p of sparks) { p.vy += 0.3 * f; p.x += p.vx * f; p.y += p.vy * f; p.life -= f; }
@@ -54,6 +57,14 @@ export function createDuelStage(canvas, mine, theirs) {
     const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.7);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.65)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#9fdcff';
+    for (const m of motes) {
+      m.y -= 0.0004 * m.z * dt; if (m.y < 0) { m.y = 1; m.x = Math.random(); }
+      ctx.globalAlpha = 0.15 + 0.35 * m.z;
+      ctx.fillRect(((m.x + (shown - 0.5) * 0.12 * m.z) % 1 + 1) % 1 * W, m.y * H, m.s * m.z * 1.6, m.s * m.z * 1.6);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 
     cy = Math.min(floor - 34, H * 0.5);
     const cx = clashX(), base = Math.min(W * 0.5, 230), lunge = push * 10, bob = reduced ? 0 : Math.sin(t * 3) * 2;
@@ -91,6 +102,7 @@ export function createDuelStage(canvas, mine, theirs) {
       ctx.globalAlpha = 1;
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (flash > 0.02 && !reduced) { ctx.globalAlpha = flash; ctx.fillStyle = '#ffffff'; ctx.fillRect(-10, -10, W + 20, H + 20); ctx.globalAlpha = 1; }
     ctx.restore();
     raf = requestAnimationFrame(frame);
   }
@@ -103,6 +115,7 @@ export function createDuelStage(canvas, mine, theirs) {
     /** One lunge. side: 1 = my blade drives in, -1 = the rival's. power scales the sparks and the recoil. */
     hit(side = 1, power = 1) {
       hits++; push = side * power; shake = 5 * power;
+      if (power >= 1.4) { freezeUntil = performance.now() + (power >= 2 ? 120 : 65); flash = power >= 2 ? 0.45 : 0.15; }   // abilities land heavier than auto blows
       const c = elementStyle(mine.el.n).a, n = reduced ? 3 : Math.round(14 * power), x = clashX() + 10 * side, y = cy;
       rings.push({x, y, r: 6, life: 1, c: side > 0 ? c : '#ff3366'});
       for (let i = 0; i < n; i++) {

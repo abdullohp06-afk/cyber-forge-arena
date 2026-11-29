@@ -46,7 +46,13 @@ export function currentBoss(S) {
   return {...tpl, lv, maxHp, hp, reward: Math.round(tpl.reward * scale)};
 }
 
-export function strikeRaidBoss(S, squadItems, useFlux = false) {
+/** Phase by remaining HP: I above 2/3, II above 1/3, III (rage) below. Each phase speeds up the attack rhythm. */
+export const bossPhase = b => (b.hp / b.maxHp > 2 / 3 ? 1 : b.hp / b.maxHp > 1 / 3 ? 2 : 3);
+/** Attack rhythm per phase, ms: one telegraphed slam every `cycle`, readable for `tele` before it lands. */
+export const BOSS_TEMPO = [{cycle: 4200, tele: 1200}, {cycle: 3400, tele: 1000}, {cycle: 2700, tele: 850}];
+export const COUNTER_MULT = 1.5;                       // a strike inside the telegraph window breaks the boss's wind-up
+
+export function strikeRaidBoss(S, squadItems, useFlux = false, mult = 1) {
   const b = currentBoss(S);
   const fb = factionBonuses(S);
   let dmg = 0;
@@ -57,7 +63,7 @@ export function strikeRaidBoss(S, squadItems, useFlux = false) {
     else if (w.el?.n === b.resist) p *= 0.65;
     dmg += p;
   }
-  dmg = Math.max(120, Math.round(dmg * (0.9 + Math.random() * 0.25)));
+  dmg = Math.max(120, Math.round(dmg * mult * (0.9 + Math.random() * 0.25)));
   if (useFlux && (S.flux || 0) > 0) {
     S.flux--;
     dmg = Math.round(dmg * 1.45);

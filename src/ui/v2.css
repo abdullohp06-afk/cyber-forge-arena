@@ -353,6 +353,15 @@ body.no-crt .cf-crt { opacity: 0; }
 }
 .v2-hpbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #e11d48, #f97316); transition: width 0.35s ease; }
 .v2-hpbar span { position: relative; z-index: 2; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; }
+.v2-hpbar u { position: absolute; left: 0; top: 0; bottom: 0; background: #fde68a; transition: width 0.6s ease 0.35s; }  /* chip damage: trails the real bar */
+.v2-hpbar .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0, 0, 0, 0.7); z-index: 1; }
+.boss-scene { display: block; width: 100%; height: 210px; border-radius: 12px; margin: 4px 0 10px; background: #05040c; border: 1px solid rgba(244, 63, 94, 0.35); touch-action: manipulation; }
+.boss-hint { margin: -4px 0 10px; line-height: 1.4; }
+#bossFluxSlot { display: contents; }
+.v2-boss-card.tele [data-act="bossStrike"] { animation: bossCue 0.35s ease-in-out infinite alternate; box-shadow: 0 0 0 2px #ffe066, 0 0 22px #ff2d55; }
+.v2-boss-card.stunned [data-act="bossStrike"], .v2-boss-card.stunned [data-act="bossFlux"] { filter: grayscale(1) brightness(0.6); }
+@keyframes bossCue { to { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .v2-boss-card.tele [data-act="bossStrike"] { animation: none; } .v2-hpbar u { transition: none; } }
 
 .v2-card-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
 .v2-fac-list { display: flex; flex-direction: column; gap: 6px; }

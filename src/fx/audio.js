@@ -42,4 +42,7 @@ export const sfx = {
   crack: () => { for (let i = 0; i < 4; i++) tone(1900 - i * 320, 0.05, 'square', 0.03, i * 0.03); },
   temperOk: () => [784, 1175, 1568].forEach((f, i) => tone(f, 0.25, 'triangle', 0.06, i * 0.05)),
   temperFail: () => tone(150, 0.28, 'sawtooth', 0.04, 0, 90),
+  warn: () => { tone(880, 0.07, 'square', 0.03); tone(880, 0.07, 'square', 0.03, 0.13); },          // boss wind-up: two short beeps
+  slam: () => { tone(80, 0.35, 'sawtooth', 0.07, 0, 32); tone(46, 0.5, 'sine', 0.09); tone(1200, 0.04, 'square', 0.02); },
+  counter: () => { tone(1500, 0.04, 'square', 0.03); [660, 990, 1320].forEach((f, i) => tone(f, 0.16, 'triangle', 0.05, 0.03 + i * 0.04)); },
 };

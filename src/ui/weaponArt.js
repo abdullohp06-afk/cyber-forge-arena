@@ -327,6 +327,7 @@ function temperedFrame(ctx, t, still) {
  * element colour underneath take back over. heat runs 1 → 0 over the 800 ms the stage gives it.
  */
 function coolDown(ctx, heat, elColor) {
+  heat = Math.min(1, Math.max(0, heat));                                    // the duel lunge can push it past 1 (ult = 2.4 × 0.7)
   const stops = [[255, 255, 245], [255, 190, 60], [190, 30, 40]];             // white · orange · cherry
   const k = (1 - heat) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(k)), f = k - i;
   const mix = stops[i].map((v, n) => Math.round(v + (stops[i + 1][n] - v) * f));

@@ -1,7 +1,7 @@
 // v2.0 Modals & Views: Overclock Casino, P2P Black Market Trade Terminal, Factions, Clan & Raid Boss.
 import {TIERS, ROMAN} from '../config/gameData.js';
 import {nextOverclockInfo, attemptOverclock} from '../engine/overclock.js';
-import {FACTIONS, BLUEPRINTS, currentBoss, strikeRaidBoss, socketRune, canPrestige, doPrestige, factionBonuses} from '../engine/rpg.js';
+import {FACTIONS, BLUEPRINTS, currentBoss, bossPhase, strikeRaidBoss, socketRune, canPrestige, doPrestige, factionBonuses} from '../engine/rpg.js';
 import {createTradeSession, toggleTradeItem, setTradeCredits, connectBroker, canFinalize, finalizeTradeLocal, syncTradeRemote} from '../engine/trade.js';
 import {weaponThumb} from './weaponArt.js';
 import {sfx} from '../fx/audio.js';
@@ -322,6 +322,10 @@ export function openTradeModal(S, {user, persist, hud, toast, onDone}, initialCo
 }
 
 /* ================= SYNDICATE, CLAN & RAID BOSS HTML (FOR ARENA TAB) ================= */
+export const bossFluxBtn = S => (S.flux || 0) > 0
+  ? `<button class="v2-btn v2-cyan" data-act="bossFlux">🧪 Флюс-удар ×1.45 (${S.flux})</button>`
+  : `<button class="v2-btn v2-ghost" data-act="buyFlux">🧪 Купить Флюс (250 ⚡)</button>`;
+
 export function syndicateArenaHtml(S, squadItems) {
   const b = currentBoss(S);
   const pct = Math.max(0, Math.min(100, Math.round((b.hp / b.maxHp) * 100)));
@@ -340,10 +344,12 @@ export function syndicateArenaHtml(S, squadItems) {
           <span class="v2-tag cyan">НАГРАДА: ${fmt(b.reward)} ⚡ + РУНА</span>
         </div>
         <p class="v2-boss-desc">${b.desc} ${weakReady ? '<b class="ok">✓ У тебя есть уязвимая стихия!</b>' : ''}</p>
-        <div class="v2-hpbar"><i style="width:${pct}%"></i><span class="num">${fmt(b.hp)} / ${fmt(b.maxHp)} HP</span></div>
+        <canvas id="bossScene" class="boss-scene" aria-hidden="true"></canvas>
+        <div class="v2-hpbar"><u style="width:${pct}%"></u><i style="width:${pct}%"></i><b class="mark" style="left:33.33%"></b><b class="mark" style="left:66.67%"></b><span class="num">${fmt(b.hp)} / ${fmt(b.maxHp)} HP</span></div>
+        <p class="small boss-hint">Фаза <b id="bossPhase">${ROMAN[bossPhase(b)]}</b> · Красное кольцо = заряд удара: бей в этот момент, и будет <b>КОНТРУДАР ×1.5</b>. Пропустишь — отряд оглушён.</p>
         <div class="v2-row2">
           <button class="v2-btn v2-hazard" data-act="bossStrike">⚔️ Удар по Боссу</button>
-          <button class="v2-btn v2-cyan" data-act="bossFlux" ${(S.flux || 0) <= 0 ? 'disabled' : ''}>🧪 Флюс-удар ×1.45 (${S.flux || 0})</button>
+          <span id="bossFluxSlot">${bossFluxBtn(S)}</span>
         </div>
       </div>
 
