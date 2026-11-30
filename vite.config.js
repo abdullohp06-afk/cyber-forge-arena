@@ -9,7 +9,9 @@ export default defineConfig(({mode}) => ({
   plugins: mode === 'yandex' ? [{
     name: 'yandex-games-sdk',
     // Telegram's bridge is useless on Yandex and a blocking third-party script in <head>; telegram.js already checks window.Telegram.
+    // html.yg switches on the Yandex-only rules in style.css (no page scroll, no text selection, no Telegram buttons).
     transformIndexHtml: html => html.replace(/\s*<script src="https:\/\/telegram\.org\/js\/telegram-web-app\.js"><\/script>/, '')
+      .replace(/<html([^>]*)>/, '<html$1 class="yg">')
       .replace('</head>', '  <script src="/sdk.js"></script>\n</head>'),
   }] : mode === 'server' ? [{
     // Split hosting: the static Website edits cyberforge-config.js to point at the Node API (see server/HOSTING-ru.md).

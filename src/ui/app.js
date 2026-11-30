@@ -32,6 +32,9 @@ import {RIFT_DEPTH, RIFT_ROUTES, RIFT_RELICS, RIFT_UPGRADES, startRun, resolveNo
 const $ = (s, root = document) => root.querySelector(s);
 const fmt = n => Math.floor(n).toLocaleString('ru-RU');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const YANDEX = import.meta.env?.MODE === 'yandex';
+// On Yandex the page itself never scrolls (req. 1.10.2): body is the scroller, so reset it as well as the window.
+const toTop = () => { scrollTo(0, 0); document.body.scrollTop = 0; };
 const TABS = [['forge', 'Кузня', 'hammer'], ['rift', 'Разлом', 'target'], ['arena', 'Арена', 'swords'], ['arsenal', 'Арсенал', 'box'], ['shop', 'Магазин', 'cart'], ['quests', 'Квесты', 'medal']];
 
 let S;                                                               // loaded in start(): after the cloud sync may have replaced the save
@@ -194,7 +197,7 @@ function show(tab) {
   });
   ({forge: renderForge, rift: renderRift, arena: renderArena, arsenal: renderArsenal, shop: renderShop, quests: renderQuests})[tab]();
   renderHudCenter();
-  scrollTo(0, 0);
+  toTop();
 }
 
 /* ---------- forge ---------- */
@@ -1506,7 +1509,7 @@ const ACTIONS = {
   gyroSpin: () => gyroSpin(betFor(S.credits, rt.gyroShare, curLoc().mult)),
   gyroAd: () => gyroAd(),
   gyroDouble: () => gyroDouble(),
-  arsTab: id => { rt.arsTab = id; renderArsenal(); scrollTo(0, 0); },
+  arsTab: id => { rt.arsTab = id; renderArsenal(); toTop(); },
   sideTab: id => { rt.sideTab = id === 'contracts' ? 'contracts' : 'ach'; renderSides(); },
   openDex: () => { rt.arsTab = 'dex'; show('arsenal'); },
   openOc: id => openOverclockModal(+id, S, {persist, hud, toast, onDone: () => { if (rt.tab === 'arsenal') renderArsenal(); }}),
@@ -1641,7 +1644,7 @@ const ACTIONS = {
     if (out.some(a => a.id === rt.cur?.id)) rt.cur.id = null;
     toast(`Продано ${out.length} шт. · +${fmt(sum)}`); sfx.coin(); persist(); hud(); renderArsenal();
   },
-  qTab: id => { rt.qTab = id; renderQuests(); scrollTo(0, 0); },
+  qTab: id => { rt.qTab = id; renderQuests(); toTop(); },
   openAch: () => { rt.qTab = 'ach'; show('quests'); },
   claimAch: id => {
     const r = claimAch(S, id);
@@ -1789,8 +1792,14 @@ export function start() {
   }, 1000);
   requestAnimationFrame(frame);
   addEventListener('resize', () => { rt.stage?.resize(); rt.duelStage?.resize(); rt.wheel?.resize(); rt.boss?.resize(); });
-  onAdPause(on => setPaused(on || document.hidden));
-  document.addEventListener('visibilitychange', () => { setPaused(document.hidden); if (document.hidden) cloudFlush(true); });
+  // Sound stops while an ad runs, the tab is hidden, or the game loses focus (Yandex Games req. 1.3, 4.7).
+  const pauseWhy = {ad: false, blur: false}, syncPause = () => setPaused(pauseWhy.ad || pauseWhy.blur || document.hidden);
+  onAdPause(on => { pauseWhy.ad = on; syncPause(); });
+  addEventListener('blur', () => { pauseWhy.blur = true; syncPause(); });
+  addEventListener('focus', () => { pauseWhy.blur = false; syncPause(); });
+  document.addEventListener('visibilitychange', () => { syncPause(); if (document.hidden) cloudFlush(true); });
+  // Yandex Games req. 1.6.1.8 / 1.6.2.7: no context menu on long tap or right click inside the game.
+  if (YANDEX) addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
   addEventListener('pagehide', () => cloudFlush(true));             // closing the tab: the last progress still reaches the server
   onCloudNotice(toast);
   initPlatform().then(p => { rt.platform = p; });   // Yandex: LoadingAPI.ready() once the forge is on screen
