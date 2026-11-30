@@ -6,6 +6,7 @@ import {sanitizeDex} from '../engine/collection.js';
 import {sanitizeAch} from '../engine/achievements.js';
 import {freshRift, sanitizeRift} from '../engine/rift.js';
 import {freshPatrol, sanitizePatrol} from '../engine/patrol.js';
+import {freshCity, sanitizeCity} from '../engine/city.js';
 import {FACTIONS, RUNE_POOL} from '../engine/rpg.js';
 import {evaluate} from '../engine/forge.js';
 
@@ -14,7 +15,7 @@ export const BACKUP_KEY = `${SAVE_KEY}_backup`;
 export const fresh = () => ({
   v: SAVE_VERSION, credits: 0, trophies: 0, streak: 0, season: 1,
   loc: 'neo', unlocked: ['neo'],
-  up: {mult: 0, luck: 0, reactor: 0, auto: 0, strike: 0},
+  up: {mult: 0, luck: 0, reactor: 0, auto: 0, strike: 0, attune: 0, echo: 0},
   arsenal: [], nextId: 1, contracts: [],
   bots: null, botsLeague: -1, smugglerAt: 0, muted: false,
   gyro: {spins: 0, wagered: 0, returned: 0, best: 0, hits3: 0, hits5: 0},   // Гиро-Реактор spin stats (prizes pay out at once, nothing is held)
@@ -26,6 +27,7 @@ export const fresh = () => ({
   faction: null, clan: null, prestige: 0, runes: [], flux: 2, boss: null,
   rift: freshRift(),
   patrol: freshPatrol(),
+  city: freshCity(),
   settings: {crt: true, haptics: true, theme: 'dark'},
   stats: {forges: 0, rerolls: 0, overdrives: 0, duels: 0, wins: 0, losses: 0, credits: 0,
           tiers: [0, 0, 0, 0, 0, 0], tags: {}, best: null, maxCombo: 0, tempers: 0, temperStreak: 0, temperBest: 0, maxStreak: 0},
@@ -113,6 +115,7 @@ export function sanitizeSave(raw) {
     flux: Math.max(0, num(s.flux, 2)), prestige: count(s.prestige),
     rift: sanitizeRift(s.rift),
     patrol: sanitizePatrol(s.patrol),
+    city: sanitizeCity(s.city),
     settings: {crt: true, haptics: true, ...(obj(s.settings) ? s.settings : {}), theme: s.settings?.theme === 'light' ? 'light' : 'dark'},
   };
 }

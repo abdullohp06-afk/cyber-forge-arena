@@ -1,5 +1,5 @@
 // Screens and game flow. Rules live in engine/, numbers in config/, ads in services/, juice in fx/.
-import {LOCATIONS, TIERS, KEEP_TIER, ARSENAL_MAX, COMBO, HEAT, OVERDRIVE, MAX_LOCKS, UPGRADES, CONTAINERS, LEAGUES, ARENA, CONTRACTS, ROMAN, GYRO} from '../config/gameData.js';
+import {LOCATIONS, TIERS, KEEP_TIER, ARSENAL_MAX, COMBO, HEAT, OVERDRIVE, MAX_LOCKS, UPGRADES, CONTAINERS, LEAGUES, ARENA, CONTRACTS, ROMAN, GYRO, ECHO} from '../config/gameData.js';
 import {minBet, betFor, spinIndex, sectorOf, prizeOf, odds} from '../engine/gyro.js';
 import {createGyroWheel, nearJackpot} from './gyroWheel.js';
 import {MINI, MINI_CFG, miniFee, miniPrize, rivalSkill, rivalReactionMs, reactWin, rivalTaps, tugPos, tugWin, aimScore, rivalAim, aimPos} from '../engine/minigames.js';
@@ -19,6 +19,7 @@ import {initParticles, burst, shake, vibrate, floatNum, screenSlice} from '../fx
 import {load, save, newContract, fresh, exportSave, importSave, dailyReady, claimDaily, msToNextUtcDay} from './state.js';
 import {icon} from './icons.js';
 import {openHowTo} from './howTo.js';
+import {openCity, cityReady} from './cityMap.js';
 import {createForgeStage, stageLevel, inZone, IMPACT_DELAY} from './forgeStage.js';
 import {createDuelStage} from './duelStage.js';
 import {playCaseOpen} from './caseOpen.js';
@@ -36,6 +37,8 @@ const fmt = n => Math.floor(n).toLocaleString('ru-RU');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const YANDEX = import.meta.env?.MODE === 'yandex';
 // On Yandex the page itself never scrolls (req. 1.10.2): body is the scroller, so reset it as well as the window.
+const TEMPER_SERIES = 250;                                           // credits for every 3rd perfect quench in a row
+const echoEvery = () => Math.max(ECHO.min, ECHO.every - (S?.up?.echo || 0));
 const HAND = '<i class="tut-hand" aria-hidden="true"></i>';          // onboarding pointer: «жми сюда»
 const toTop = () => { scrollTo(0, 0); document.body.scrollTop = 0; };
 const TABS = [['forge', 'Кузня', 'hammer'], ['rift', 'Разлом', 'target'], ['arena', 'Арена', 'swords'], ['arsenal', 'Арсенал', 'box'], ['shop', 'Магазин', 'cart'], ['quests', 'Квесты', 'medal']];
@@ -100,6 +103,7 @@ function hud() {
   $('#mute').innerHTML = icon(S.muted ? 'mute' : 'sound');
   $('#mute').setAttribute('aria-label', S.muted ? 'Включить звук' : 'Выключить звук');
   $('[data-tab="quests"]').classList.toggle('has-dot', S.contracts.some(c => c.p >= c.n) || readyToClaim(S).length > 0);
+  $('.cfx-navtab')?.classList.toggle('has-dot', cityReady(S));
 }
 function addCredits(n) { const v = n > 0 ? Math.round(n * factionBonuses(S).creditMult * (1 + 0.02 * (S.rift?.upgrades?.extractor || 0))) : n; S.credits = Math.max(0, S.credits + v); if (v > 0) { S.stats.credits += v; progress('credits', v); } }
 /** Pays one achievement reward into the save. The permanent perks live in S.ach.claimed, so bonuses() picks them up. */
@@ -141,7 +145,7 @@ function ensureBots() {
 
 /** Arsenal insert / replace. Full arsenal: the weakest artifact is sold to make room. Returns the id or null. */
 function storeArtifact(a, e, replaceId = null) {
-  const art = {...a, id: replaceId ?? S.nextId++, score: e.score, tier: e.tier, power: Math.round(e.power * (1 + bonuses(S).craft)), t: Date.now()};   // craft bonus from achievements + Каталог
+  const art = {...a, id: replaceId ?? S.nextId++, score: e.score, tier: e.tier, power: Math.round(e.power * (1 + bonuses(S).craft + 0.04 * (S.up.attune || 0))), t: Date.now()};   // craft bonus (achievements + Каталог) + Резонатор
   if (replaceId != null) {
     const i = S.arsenal.findIndex(x => x.id === replaceId);
     if (i >= 0) { S.arsenal[i] = art; return art.id; }
@@ -180,7 +184,9 @@ function shell() {
     <main id="screen"></main>
     <div id="plates" aria-live="polite"></div>
     <nav class="tabs" aria-label="Разделы">${TABS.map(([id, n, ic]) =>
-      `<button data-tab="${id}">${icon(ic)}<span>${n}</span></button>`).join('')}</nav>`;
+      `<button data-tab="${id}">${icon(ic)}<span>${n}</span></button>`).join('')}
+      <button class="cfx-navtab" data-act="city" aria-haspopup="dialog" aria-controls="cfxCity" aria-expanded="false" aria-label="Открыть карту районов" title="Сеть районов">
+        <svg class="ic cfx-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6.5 12 3l8 3.5v11L12 21l-8-3.5zM4 6.5l8 3.7 8-3.7M12 10.2V21M8 8.3v4.1h8V8.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Районы</span></button></nav>`;
 }
 
 function show(tab) {
@@ -249,6 +255,7 @@ function renderForge() {
       <div class="console-mid">
         <div class="forge-dock"><button class="forgebtn ${S.tut === 0 ? 'tut-pulse' : ''}" id="forgeBtn">КОВАТЬ</button>${S.tut === 0 ? HAND : ''}</div>
         <div class="meter combo"><i id="comboFill"></i><span id="comboTxt" class="num"></span></div>
+        <div class="echo-meter" id="echoMeter" title="Каждый ${echoEvery()}-й удар подряд выбирает из одного варианта больше"><i><b id="echoFill"></b></i><span id="echoTxt" class="num" aria-live="polite">ЭХО-КОВКА · 0/${echoEvery()}</span></div>
       </div>
     </div>
     <div class="row2">
@@ -323,6 +330,8 @@ function spinSlots(a, slots, dur, done, {stops, riser = false, locked = false} =
   const finish = () => {
     if (over) return; over = true; cancelAnimationFrame(raf);
     slots.forEach((s, i) => { if (!stopped.has(s)) land(s, i); });
+    const fb = $('#forgeBtn');
+    if (fb?.classList.contains('forging')) { fb.classList.remove('forging'); fb.removeAttribute('aria-busy'); fb.textContent = 'КОВАТЬ'; }
     rt.spin = null; done();
   };
   const step = now => {
@@ -335,6 +344,8 @@ function spinSlots(a, slots, dur, done, {stops, riser = false, locked = false} =
     if (el < dur) raf = requestAnimationFrame(step); else finish();
   };
   rt.spin = {finish, locked};
+  const fb = $('#forgeBtn');
+  if (fb && dur >= 1000) { fb.classList.add('forging'); fb.setAttribute('aria-busy', 'true'); fb.textContent = rt.streak > 4 || isOD() ? 'СЕРИЯ КУЁТСЯ…' : 'КУЁТСЯ…'; }
   raf = requestAnimationFrame(step);
 }
 
@@ -359,10 +370,13 @@ function forgeTap(kind = 'tap') {
     rt.streak = now - rt.lastTap < COMBO.window ? rt.streak + 1 : 0;
     rt.lastTap = rt.lastManual = now;
     S.stats.maxCombo = Math.max(S.stats.maxCombo, rt.streak);
+    rt.echoHits = now - (rt.echoLast || 0) < ECHO.gapMs ? (rt.echoHits || 0) + 1 : 1; rt.echoLast = now;
   }
+  const echo = kind === 'tap' && rt.echoHits >= echoEvery();
+  if (echo) { rt.echoHits = 0; rt.echoUntil = now + ECHO.flashMs; }
   const od = isOD();
   const forced = !!rt.forceNext;
-  const r = rt.forceNext ?? bestOf(S.loc, container ? container.tries : 1 + S.up.luck + (od ? OVERDRIVE.luck : 0));
+  const r = rt.forceNext ?? bestOf(S.loc, container ? container.tries : 1 + S.up.luck + (od ? OVERDRIVE.luck : 0) + (echo ? 1 : 0));
   rt.forceNext = null;
   if (!forced && kind === 'tap' && S.tut < 2 && S.stats.forges === 2) Object.assign(r, tutRare());   // onboarding: the 3rd strike is always «Редкий»
   if (kind !== 'auto') rt.locks = {};                                // a manual forge or a container starts a new artifact
@@ -813,7 +827,9 @@ function endTemper(pos, quiet = false) {
   }
   if (!quiet && S.tut === 2) { S.tut = 3; persist(); toast('Отряд готов! Испытай его на Арене'); $('[data-tab="arena"]')?.classList.add('tut-pulse'); $('[data-tab="arena"]')?.insertAdjacentHTML('beforeend', HAND); }
   if (quiet) return;
-  if (ok) { sfx.temperOk(); vibrate([30, 30, 60]); toast('★ Идеальная закалка! Мощь +25%'); } else sfx.temperFail();
+  const series = ok && S.stats.temperStreak % 3 === 0;
+  if (series) { addCredits(TEMPER_SERIES); sfx.coin(); persist(); hud(); }
+  if (ok) { sfx.temperOk(); vibrate([30, 30, 60]); toast(series ? `★ Серия из 3 закалок! +${fmt(TEMPER_SERIES)} ⚡` : '★ Идеальная закалка! Мощь +25%'); } else sfx.temperFail();
   rt.stage?.quench(ok); rt.stage?.setArtifact(artLook(cur));
   announce(cur.e, null, cur.id, 'quiet');
 }
@@ -1701,6 +1717,7 @@ const ACTIONS = {
     sfx.fanfare(4); toast(`Открыта локация: ${l.name}`); persist(); hud(); show('forge');
   },
   container: id => openContainer(id),
+  city: () => openCity({S, persist, addCredits, hud, toast}),
   sellNew: id => {
     const a = S.arsenal.find(x => x.id === +id);
     if (!a) return;
@@ -1810,6 +1827,9 @@ function frame(now) {
   if (cf) {
     cf.style.width = `${rt.streak ? left * 100 : 0}%`;
     $('#comboTxt').textContent = `КОМБО ×${comboMult(rt.streak, COMBO).toFixed(2)}`;
+    const ef = $('#echoFill'), boost = now < (rt.echoUntil || 0);
+    if (rt.echoHits && now - rt.echoLast >= ECHO.gapMs) rt.echoHits = 0;
+    if (ef) { ef.style.width = `${(rt.echoHits || 0) / echoEvery() * 100}%`; $('#echoTxt').textContent = boost ? 'ЭХО-КОВКА · +1 ВАРИАНТ!' : `ЭХО-КОВКА · ${rt.echoHits || 0}/${echoEvery()}`; $('#echoMeter').classList.toggle('boost', boost); }
     $('#heatFill').style.width = `${od ? (rt.odUntil - now) / OVERDRIVE.ms * 100 : rt.heat}%`;
     $('#heatTxt').textContent = od ? `OVERDRIVE ${((rt.odUntil - now) / 1000).toFixed(1)} с` : `РЕАКТОР ${Math.floor(rt.heat)}%`;
   }

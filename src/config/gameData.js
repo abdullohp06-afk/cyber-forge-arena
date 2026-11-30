@@ -104,7 +104,11 @@ export const UPGRADES = {
   reactor: {n: 'Реактор', d: 'Перегрев набирается на 25% быстрее', base: 220, k: 1.9, max: 6},
   auto:    {n: 'Авто-молот', d: 'Куёт сам, пока ты отдыхаешь', base: 300, k: 1.8, max: 8},
   strike:  {n: 'Боевой разгон', d: '+1 к силе тапа на Арене', base: 240, k: 1.7, max: 8},
+  attune:  {n: 'Резонатор артефактов', d: '+4% мощи каждому новому оружию за уровень', base: 900, k: 1.9, max: 5},
+  echo:    {n: 'Эхо-катушка', d: 'Эхо-ковка срабатывает на 1 удар раньше', base: 600, k: 2, max: 3},
 };
+/** Эхо-ковка: every Nth manual strike (gaps under 30 s) gets one extra variant to pick the best from. */
+export const ECHO = {every: 5, min: 2, gapMs: 30000, flashMs: 1200};
 
 export const CONTAINERS = [
   {id: 'smuggler', n: 'Контрабандный', tries: 12, cost: 0, ad: true, cooldownMs: 4 * 60 * 1000, d: 'Бесплатно за рекламу, раз в 4 минуты'},
