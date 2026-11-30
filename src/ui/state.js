@@ -22,7 +22,7 @@ export const fresh = () => ({
   ach: {claimed: [], seen: []},                                        // Достижения: claimed rewards, and the ones already announced
   boxes: {standard: 0, military: 0, titanium: 0},                      // free containers won from achievements and the daily supply
   dailyClaimedDay: '',                                                 // UTC day (YYYY-MM-DD) of the last daily supply
-  tut: 0,                                                              // onboarding step (99 = done)
+  tut: 0, howto: false,                                                              // onboarding step (99 = done)
   faction: null, clan: null, prestige: 0, runes: [], flux: 2, boss: null,
   rift: freshRift(),
   patrol: freshPatrol(),
@@ -103,7 +103,8 @@ export function sanitizeSave(raw) {
     dex: sanitizeDex(s.dex), dexFilled: s.dexFilled === true, ach: sanitizeAch(s.ach),
     boxes: {standard: count(b.standard), military: count(b.military), titanium: count(b.titanium)},
     dailyClaimedDay: typeof s.dailyClaimedDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.dailyClaimedDay) ? s.dailyClaimedDay : '',
-    tut: Number.isInteger(s.tut) ? s.tut : (stats.forges > 0 ? 99 : 0),   // players from before onboarding skip it
+    tut: Number.isInteger(s.tut) ? s.tut : (stats.forges > 0 ? 99 : 0),
+    howto: typeof s.howto === 'boolean' ? s.howto : stats.forges > 0,   // «Как играть» opens by itself only for new players   // players from before onboarding skip it
     runes: Array.isArray(s.runes) ? s.runes.map(cleanRune).filter(Boolean).slice(0, 200) : [],
     faction: FACTIONS.some(x => x.id === s.faction) ? s.faction : null,
     clan: obj(s.clan) && text(s.clan.name, 18) ? {name: text(s.clan.name, 18), tag: text(s.clan.tag, 3).toUpperCase() || 'CLN', lv: Math.max(1, Math.min(99, count(s.clan.lv, 1)))} : null,

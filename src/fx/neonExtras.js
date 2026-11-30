@@ -15,7 +15,7 @@ export function applyVisualSettings(S) {
   }
 }
 
-export function openSettingsModal(S, {persist, hud, onReset, squadPow, userId}) {
+export function openSettingsModal(S, {persist, hud, onReset, onHowTo, squadPow, userId}) {
   let back = document.getElementById('cfSettingsModal');
   if (!back) {
     back = document.createElement('div');
@@ -49,6 +49,7 @@ export function openSettingsModal(S, {persist, hud, onReset, squadPow, userId}) 
             <div><b>Оформление</b><small>Светлая или тёмная тема интерфейса</small></div>
             <button class="v2-tog ${st.theme === 'light' ? 'on' : ''}" data-set="theme">${st.theme === 'light' ? 'СВЕТЛАЯ' : 'ТЁМНАЯ'}</button>
           </div>
+          ${onHowTo ? '<button class="v2-btn v2-ghost wide" data-set="howto">❔ Как играть</button>' : ''}
           <button class="v2-btn v2-cyan wide" data-set="shareDuel">⚔️ Вызвать друга на дуэль в Telegram</button>
           <div class="v2-danger-box">
             <button class="v2-btn v2-danger wide" data-set="resetAsk">Сбросить прогресс</button>
@@ -82,6 +83,8 @@ export function openSettingsModal(S, {persist, hud, onReset, squadPow, userId}) 
       st.crt = !(st.crt !== false); applyVisualSettings(S); persist(); render();
     } else if (act === 'theme') {
       st.theme = st.theme === 'light' ? 'dark' : 'light'; applyVisualSettings(S); persist(); render();
+    } else if (act === 'howto') {
+      back.classList.remove('open'); onHowTo?.();
     } else if (act === 'shareDuel') {
       shareDuelLink(userId || 'master', squadPow || 100);
     } else if (act === 'resetAsk') {

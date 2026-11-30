@@ -910,3 +910,24 @@ body.od .lever-glass i { background: repeating-linear-gradient(90deg, #ffcc33 0 
 @keyframes tutHandDown { 0%, 100% { transform: rotate(180deg); } 50% { transform: rotate(180deg) translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .tut-hand, .patrol.hit { animation: none; } }
 @media (max-width: 959px) { .anvil-lvl { padding: 3px 7px; } .anvil-lvl small { display: none; } }
+
+/* ---------- «Как играть» guide ---------- */
+.howto-btn { font: 900 18px/1 var(--display); color: var(--cyan); }
+.howto { text-align: center; }
+.howto .v2-head b { flex: 1; text-align: left; }
+.howto-n { color: var(--muted); font-size: 12px; }
+.howto-ic { width: 64px; height: 64px; margin: 4px auto 6px; display: grid; place-items: center; border-radius: 16px;
+  background: radial-gradient(circle, #00f0ff33, transparent 70%); border: 1px solid #00f0ff55; color: var(--cyan); }
+.howto-ic .ic { width: 34px; height: 34px; }
+.howto-t { margin: 4px 0 10px; font: 900 22px/1.15 var(--display); letter-spacing: .04em; color: #fff; }
+.howto-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; text-align: left; }
+.howto-list li { position: relative; padding: 9px 10px 9px 30px; border-radius: 12px; background: #ffffff0a; border: 1px solid #ffffff12; font-size: 14px; line-height: 1.45; }
+.howto-list li::before { content: '▸'; position: absolute; left: 11px; top: 9px; color: var(--cyan); }
+.howto-list kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid #ffffff40; background: #ffffff14; font: 700 12px var(--mono); }
+.howto-dots { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.howto-dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 0; background: #ffffff30; cursor: pointer; }
+.howto-dots button.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.howto-nav { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.howto-nav .v2-btn { min-height: 46px; }
+.howto-skip { margin-top: 10px; background: none; border: 0; color: var(--muted); font-size: 13px; text-decoration: underline; cursor: pointer; }
+@media (max-width: 520px) { .howto-btn { display: none; } }   /* no room in the phone HUD: «Как играть» lives in Settings there */

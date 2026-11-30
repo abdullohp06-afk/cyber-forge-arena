@@ -18,6 +18,7 @@ import {sfx, setMuted, setPaused} from '../fx/audio.js';
 import {initParticles, burst, shake, vibrate, floatNum, screenSlice} from '../fx/particles.js';
 import {load, save, newContract, fresh, exportSave, importSave, dailyReady, claimDaily, msToNextUtcDay} from './state.js';
 import {icon} from './icons.js';
+import {openHowTo} from './howTo.js';
 import {createForgeStage, stageLevel, inZone, IMPACT_DELAY} from './forgeStage.js';
 import {createDuelStage} from './duelStage.js';
 import {playCaseOpen} from './caseOpen.js';
@@ -173,6 +174,7 @@ function shell() {
       <div class="pill rift-currency" title="Осколки разлома">◈<b id="riftShards" class="num">0</b></div>
       <div class="pill gold" title="Кубки">${icon('trophy')}<b id="trophies" class="num">0</b></div>
       <button class="iconbtn" id="mute"></button>
+      <button class="iconbtn howto-btn" id="howtoBtn" aria-label="Как играть" title="Как играть">?</button>
       <button class="iconbtn" id="settingsBtn" aria-label="Настройки">${icon('gear')}</button>
     </header>
     <main id="screen"></main>
@@ -1840,8 +1842,11 @@ export function start() {
   const tgInfo = initTelegram();
   rt.tgUser = tgInfo.user;
   applyVisualSettings(S);
+  const howTo = () => openHowTo(() => { if (!S.howto) { S.howto = true; persist(); } });
+  $('#howtoBtn')?.addEventListener('click', howTo);
+  if (!S.howto) setTimeout(howTo, 400);                             // first launch: explain the game before the first strike
   $('#settingsBtn')?.addEventListener('click', () => openSettingsModal(S, {
-    persist, hud, squadPow: squadPower(S.arsenal), userId: rt.tgUser?.id,
+    persist, hud, onHowTo: howTo, squadPow: squadPower(S.arsenal), userId: rt.tgUser?.id,
     onReset: () => { S = fresh(); fillContracts(); ensureBots(); persist(); hud(); show('forge'); toast('Прогресс сброшен!'); }
   }));
   initFixerDrone({
