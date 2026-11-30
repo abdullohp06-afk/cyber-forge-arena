@@ -15,8 +15,11 @@ export const PLACEMENTS = {
   GYRO: 'gyro_respin',                 // Rewarded: re-spin the Гиро-Реактор after Сбой, or a rescue spin when credits are too low
 };
 
-// AdMob ad unit ids (app "Cyber-Forge Arena" in the owner's AdMob account). Swap in Google's test ids (ca-app-pub-3940256099942544/...) to get test ads.
-const ADMOB_IDS = {rewarded: 'ca-app-pub-1586553179882894/8505871397', interstitial: 'ca-app-pub-1586553179882894/3733278056'};
+// AdMob ad unit ids (app "Cyber-Forge Arena" in the owner's AdMob account). `npm run android:sync:test` swaps in Google's public
+// test units («Test Ad», no revenue) for APKs handed to testers, so their taps never count against the real account.
+const ADMOB_IDS = import.meta.env?.VITE_ADMOB_TEST === 'on'
+  ? {rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712'}
+  : {rewarded: 'ca-app-pub-1586553179882894/8505871397', interstitial: 'ca-app-pub-1586553179882894/3733278056'};
 const ADMOB_TEST = Object.values(ADMOB_IDS).some(id => id.startsWith('ca-app-pub-3940256099942544/'));
 
 export const log = [];   // every request and its outcome; read by tests and handy for debugging

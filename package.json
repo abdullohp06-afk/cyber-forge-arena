@@ -15,7 +15,8 @@
     "preview": "vite preview --host",
     "test": "node --test \"tests/*.test.js\"",
     "android": "npm run build && npx cap add android && npx cap sync android",
-    "android:sync": "npm run build && npx cap sync android"
+    "android:sync": "npm run build && npx cap sync android",
+    "android:sync:test": "vite build --mode admobtest && npx cap sync android"
   },
   "devDependencies": {
     "vite": "^8.3.8"
