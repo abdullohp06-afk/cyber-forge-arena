@@ -868,3 +868,45 @@ body.od .lever-glass i { background: repeating-linear-gradient(90deg, #ffcc33 0 
   #credits.gain, #credits.spend { animation: none; }
   .quest-banner { animation: none; }
 }
+
+/* ---------- Патруль: the squad's auto-fight strip over the forge scene ---------- */
+.patrol { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 2; padding: 5px 8px 6px; border: 1px solid #00f0ff55; border-radius: 8px;
+  background: #050914d9; font: 700 11px/1.2 var(--mono); color: var(--text); pointer-events: none; }
+.patrol-top { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; }
+.patrol-stage { color: var(--cyan); letter-spacing: .06em; }
+.patrol-foe { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.patrol-pow { color: var(--gold); }
+.patrol-hp { height: 5px; margin-top: 4px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.patrol-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff3d6e, #ff8a3d); transition: width .25s linear; }
+.patrol.boss { border-color: #ff3d6e; box-shadow: 0 0 14px #ff3d6e55; }
+.patrol.boss .patrol-foe { color: #ff6b8e; }
+.patrol.stuck .patrol-pow { color: #ff6b8e; }
+.patrol.hit { animation: patrolHit .35s ease-out; }
+@keyframes patrolHit { 0% { border-color: #fff; box-shadow: 0 0 18px #ffffffaa; } 100% { } }
+
+/* ---------- Наковальня: level chip with the odds it buys ---------- */
+.anvil-lvl { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: grid; gap: 1px; justify-items: start; text-align: left;
+  padding: 5px 9px; border: 1px solid #ffcc3366; border-radius: 8px; background: #050914d9; color: var(--text); font: 700 10px/1.2 var(--mono); cursor: pointer; }
+.anvil-lvl b { color: var(--gold); font-size: 11px; letter-spacing: .06em; }
+.anvil-lvl small { color: var(--muted); }
+.anvil-lvl em { font-style: normal; color: var(--cyan); }
+.anvil-lvl:disabled { cursor: default; opacity: .85; }
+.anvil-lvl:disabled em { color: var(--muted); }
+.anvil-lvl:not(:disabled):hover { border-color: var(--gold); box-shadow: 0 0 12px #ffcc3355; }
+
+/* ---------- «Новое vs отряд» in the forge verdict ---------- */
+.cmp { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; font: 700 12px/1.3 var(--mono); }
+.cmp.up { color: #4ade80; }
+.cmp.down { color: #ff8a9e; }
+.cmp .btn.small { min-height: 30px; padding: 4px 10px; }
+
+/* ---------- onboarding hand: «жми сюда» ---------- */
+.tut-hand { position: absolute; z-index: 6; pointer-events: none; width: 34px; height: 34px; font-style: normal; font-size: 30px; line-height: 34px;
+  filter: drop-shadow(0 2px 6px #000c); animation: tutHand 1s ease-in-out infinite; }
+.tut-hand::before { content: '👆'; }
+.forge-dock .tut-hand { right: 14%; bottom: -14px; }
+.tabs .tut-hand { left: 50%; top: -34px; margin-left: -17px; transform: rotate(180deg); animation-name: tutHandDown; }
+@keyframes tutHand { 50% { transform: translateY(-10px) scale(1.08); } }
+@keyframes tutHandDown { 0%, 100% { transform: rotate(180deg); } 50% { transform: rotate(180deg) translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .tut-hand, .patrol.hit { animation: none; } }
+@media (max-width: 959px) { .anvil-lvl { padding: 3px 7px; } .anvil-lvl small { display: none; } }

@@ -27,6 +27,7 @@ import {factionBonuses, BLUEPRINTS, strikeRaidBoss, socketRune, doPrestige, curr
 import {applyVisualSettings, openSettingsModal, initFixerDrone, downloadWeaponCard} from '../fx/neonExtras.js';
 import {openOverclockModal, openTradeModal, syndicateArenaHtml, runesSubtabHtml, bossFluxBtn, bossPhaseHtml} from './v2Modals.js';
 import {createBossStage} from './bossStage.js';
+import {patrolTick, enemyPower, enemyName, stageLabel, isBoss} from '../engine/patrol.js';
 import {RIFT_DEPTH, RIFT_ROUTES, RIFT_RELICS, RIFT_UPGRADES, startRun, resolveNode, fightGuardian, extract, collapse as riftCollapseRun, riftUpgradeCost, buyRiftUpgrade} from '../engine/rift.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -34,6 +35,7 @@ const fmt = n => Math.floor(n).toLocaleString('ru-RU');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const YANDEX = import.meta.env?.MODE === 'yandex';
 // On Yandex the page itself never scrolls (req. 1.10.2): body is the scroller, so reset it as well as the window.
+const HAND = '<i class="tut-hand" aria-hidden="true"></i>';          // onboarding pointer: «жми сюда»
 const toTop = () => { scrollTo(0, 0); document.body.scrollTop = 0; };
 const TABS = [['forge', 'Кузня', 'hammer'], ['rift', 'Разлом', 'target'], ['arena', 'Арена', 'swords'], ['arsenal', 'Арсенал', 'box'], ['shop', 'Магазин', 'cart'], ['quests', 'Квесты', 'medal']];
 
@@ -189,7 +191,7 @@ function show(tab) {
   rt.stage?.stop(); rt.stage = null;
   rt.tab = tab;
   document.body.dataset.tab = tab;
-  if (tab === 'arena' && S.tut === 3) { S.tut = 99; persist(); $('[data-tab="arena"]')?.classList.remove('tut-pulse'); }
+  if (tab === 'arena' && S.tut === 3) { S.tut = 99; persist(); $('[data-tab="arena"]')?.classList.remove('tut-pulse'); $('[data-tab="arena"] .tut-hand')?.remove(); }
   document.querySelectorAll('.tabs button').forEach(b => {
     const on = b.dataset.tab === tab;
     b.classList.toggle('on', on);
@@ -226,6 +228,9 @@ function renderForge() {
     <aside class="side side-l" id="sideL" aria-label="Достижения"></aside>
     <div class="forge-main">
     <div class="stage-wrap"><canvas id="forgeStage" class="forge-stage" aria-hidden="true"></canvas>
+      <div class="patrol" id="patrol" role="status" aria-label="Патруль отряда"><div class="patrol-top"><b class="patrol-stage">ПАТРУЛЬ <span class="num" id="ptStage"></span></b>
+        <span class="patrol-foe" id="ptFoe"></span><span class="patrol-pow num" id="ptPow"></span></div><div class="patrol-hp"><i id="ptHp"></i></div></div>
+      <button class="anvil-lvl" id="anvilLvl" data-act="up" data-id="luck"></button>
       <div class="temper" id="temper" hidden><div class="temper-bar"><i class="zone"></i><i class="marker"></i></div><span id="temperTxt">Жми в золотой зоне!</span></div></div>
     <div class="anvil" id="anvil" style="--h:${L.hue}">
       ${SLOTS.map(s => `<div class="slot slot-${s}" data-slot="${s}">
@@ -240,7 +245,7 @@ function renderForge() {
         <span id="heatTxt" class="num"></span>
       </div>
       <div class="console-mid">
-        <div class="forge-dock"><button class="forgebtn ${S.tut === 0 ? 'tut-pulse' : ''}" id="forgeBtn">КОВАТЬ</button></div>
+        <div class="forge-dock"><button class="forgebtn ${S.tut === 0 ? 'tut-pulse' : ''}" id="forgeBtn">КОВАТЬ</button>${S.tut === 0 ? HAND : ''}</div>
         <div class="meter combo"><i id="comboFill"></i><span id="comboTxt" class="num"></span></div>
       </div>
     </div>
@@ -387,6 +392,7 @@ function tutRare() {
 
 const SIDE_UPS = ['auto', 'mult', 'reactor'];
 function renderSides() {
+  renderAnvil();
   const l = $('#sideL'), r = $('#sideR');
   if (!l || !r) return;
   const all = achStatus(S), done = all.filter(a => a.claimed).length, ready = all.filter(a => a.ready && !a.claimed);
@@ -457,7 +463,7 @@ function onForged({a, e}, kind, od) {
   S.stats.forges++; S.stats.tiers[e.tier]++;
   if (kind === 'tap' && S.tut < 2) {
     S.tut = e.tier >= KEEP_TIER ? 2 : 1;
-    $('#forgeBtn')?.classList.remove('tut-pulse');
+    $('#forgeBtn')?.classList.remove('tut-pulse'); $('.forge-dock .tut-hand')?.remove();
   }
   discover(a, kind !== 'auto');
   e.tags.forEach(t => { S.stats.tags[t.id] = (S.stats.tags[t.id] || 0) + 1; });
@@ -503,6 +509,7 @@ function announce(e, gain, id, mode) {
   anvil.dataset.tier = e.tier;
   v.innerHTML = `<div class="tier" style="color:${t.c}">${t.n}</div>
     <div class="meta num">Очки ${e.score} · мощь ${fmt(S.arsenal.find(x => x.id === id)?.power ?? e.power)}${id != null ? ' · в Арсенале' : ''}</div>
+    ${id != null ? squadCompare(id) : ''}
     <div class="tags">${e.tags.map(x => `<span class="tag">${x.label}</span>`).join('')}</div>
     ${gain ? `<div class="gain num">+${fmt(gain)}</div>` : ''}
     ${rt.cur?.tempered ? '<div class="tempered-note">★ Закалён · мощь +25%</div>' : ''}
@@ -513,6 +520,69 @@ function announce(e, gain, id, mode) {
   if (e.tier >= 3) vibrate(e.tier >= 4 ? [60, 40, 140] : 35);
   if (e.tier >= 4) burst(anvil, 35 * e.tier, [t.c, '#ffffff', '#ffcc33', '#00f0ff']);   // page-wide confetti only for the top tiers; the scene covers the rest
   if (e.tier >= 4) shake($('#screen'), e.tier >= 5);   // not <body>: a transformed body would drag the fixed tab bar along
+}
+
+/** «Новое vs отряд»: what the fresh artifact does to the squad, with a one-tap sale when it is dead weight. */
+function squadCompare(id) {
+  const art = S.arsenal.find(x => x.id === id);
+  if (!art) return '';
+  const others = S.arsenal.filter(x => x !== art), d = squadPower(S.arsenal) - squadPower(others);
+  if (d > 0) return `<div class="cmp up">▲ <b class="num">+${fmt(d)}</b> к мощи отряда · в отряде</div>`;
+  const weakest = squad(others).at(-1);
+  return `<div class="cmp down">▼ Слабее отряда на <b class="num">${fmt(weakest.power - art.power)}</b>
+    <button class="btn small" data-act="sellNew" data-id="${id}">Продать · <span class="num">${fmt(sellPrice(art))}</span></button></div>`;
+}
+
+/* ---------- Наковальня: «Квантовая удача» shown as the anvil's level with the odds it buys ---------- */
+
+const oddsCache = {};
+/** Share of single forges at each tier or better for a location (sampled once). */
+function tierShares(loc) {
+  if (oddsCache[loc]) return oddsCache[loc];
+  const n = 3000, hits = TIERS.map(() => 0);
+  for (let i = 0; i < n; i++) { const t = evaluate(forge(loc)).tier; for (let k = 0; k <= t; k++) hits[k]++; }
+  return (oddsCache[loc] = hits.map(h => h / n));
+}
+const chanceAt = (loc, tier, lvl) => 1 - (1 - tierShares(loc)[tier]) ** (1 + lvl);
+const pct = p => p >= 0.995 ? '99%' : p < 0.01 ? '<1%' : `${Math.round(p * 100)}%`;
+function renderAnvil() {
+  const b = $('#anvilLvl');
+  if (!b) return;
+  const u = UPGRADES.luck, lvl = S.up.luck, max = lvl >= u.max, c = upgradeCost(u, lvl);
+  const now = `${TIERS[KEEP_TIER].n}+ ${pct(chanceAt(S.loc, KEEP_TIER, lvl))} · ${TIERS[4].n}+ ${pct(chanceAt(S.loc, 4, lvl))}`;
+  b.innerHTML = `<b>НАКОВАЛЬНЯ ${ROMAN[lvl + 1] ?? lvl + 1}</b><small>${now}</small>${max ? '<em>МАКС</em>'
+    : `<em>⬆ ${pct(chanceAt(S.loc, KEEP_TIER, lvl + 1))} · <span class="num">${fmt(c)}</span></em>`}`;
+  b.disabled = max || S.credits < c;
+  b.title = max ? 'Наковальня на максимуме' : `Улучшить наковальню: каждая ковка — лучший из ${lvl + 2} вариантов`;
+}
+
+/* ---------- Патруль: the squad clears stages by itself while you forge ---------- */
+
+function renderPatrol(stuck) {
+  const P = S.patrol, el = $('#patrol');
+  if (!el) return;
+  const pow = Math.round(squadPower(S.arsenal) * riftEdge()), foe = enemyPower(P.stage);
+  $('#ptStage').textContent = stageLabel(P.stage);
+  $('#ptFoe').textContent = `${isBoss(P.stage) ? '☠ ' : ''}${enemyName(P.stage)}`;
+  $('#ptPow').textContent = !S.arsenal.length ? 'нужен Редкий+' : stuck ? `стена ${stageLabel(P.best)}: нужно ${fmt(enemyPower(P.best) * (isBoss(P.best) ? 0.6 : 0.35))}` : `${fmt(pow)} vs ${fmt(foe)}`;
+  el.classList.toggle('boss', isBoss(P.stage));
+  el.classList.toggle('stuck', !!stuck);
+  $('#ptHp').style.width = `${Math.max(0, P.hp) * 100}%`;
+}
+function patrolStep(dt) {
+  const pow = squadPower(S.arsenal) * riftEdge(), {kills, stuck} = patrolTick(S, pow, dt);
+  for (const k of kills) {
+    addCredits(k.credits);
+    floatNum($('#patrol'), `+${fmt(k.credits)} ⚡`, k.boss ? 'crit' : '');
+    $('#patrol')?.classList.remove('hit'); void $('#patrol')?.offsetWidth; $('#patrol')?.classList.add('hit');
+    if (k.boss) {
+      sfx.fanfare(3); burst($('#patrol'), 30, ['#ff3d6e', '#ffcc33', '#ffffff']);
+      toast(`☠ ${enemyName(k.stage)} повержен! Сектор ${Math.ceil(k.stage / 10) + 1} открыт · +${fmt(k.credits)} ⚡`);
+    }
+  }
+  if (kills.length) { hud(); if (kills.some(k => k.boss) || S.patrol.kills % 5 === 0) persist(); }
+  if (rt.patrolStuck !== stuck || kills.length || $('#patrol')) renderPatrol(stuck);
+  rt.patrolStuck = stuck;
 }
 
 function updateForgeControls() {
@@ -739,7 +809,7 @@ function endTemper(pos, quiet = false) {
     cur.canRetry = !cur.retried;                                       // one ad-funded retry per artifact
     if (!quiet) S.stats.temperStreak = 0;
   }
-  if (!quiet && S.tut === 2) { S.tut = 3; persist(); toast('Отряд готов! Испытай его на Арене'); $('[data-tab="arena"]')?.classList.add('tut-pulse'); }
+  if (!quiet && S.tut === 2) { S.tut = 3; persist(); toast('Отряд готов! Испытай его на Арене'); $('[data-tab="arena"]')?.classList.add('tut-pulse'); $('[data-tab="arena"]')?.insertAdjacentHTML('beforeend', HAND); }
   if (quiet) return;
   if (ok) { sfx.temperOk(); vibrate([30, 30, 60]); toast('★ Идеальная закалка! Мощь +25%'); } else sfx.temperFail();
   rt.stage?.quench(ok); rt.stage?.setArtifact(artLook(cur));
@@ -1629,6 +1699,15 @@ const ACTIONS = {
     sfx.fanfare(4); toast(`Открыта локация: ${l.name}`); persist(); hud(); show('forge');
   },
   container: id => openContainer(id),
+  sellNew: id => {
+    const a = S.arsenal.find(x => x.id === +id);
+    if (!a) return;
+    S.arsenal = S.arsenal.filter(x => x !== a); addCredits(sellPrice(a));
+    if (rt.cur?.id === a.id) rt.cur.id = null;
+    sfx.coin(); toast(`Продано · +${fmt(sellPrice(a))} ⚡`); persist(); hud();
+    if (rt.cur) announce(rt.cur.e, null, rt.cur.id, 'quiet');
+    renderSides();
+  },
   sell: id => {
     const a = S.arsenal.find(x => x.id === +id);
     if (!a) return;
@@ -1740,6 +1819,7 @@ function frame(now) {
     if (p >= 1) endTemper(null);
   }
   if (rt.duel && !rt.duel.done) duelFrame(now);
+  if ((rt.patrolAcc = (rt.patrolAcc || 0) + dt) >= 0.25) { patrolStep(rt.patrolAcc); rt.patrolAcc = 0; }
   requestAnimationFrame(frame);
 }
 

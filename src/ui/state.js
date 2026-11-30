@@ -5,6 +5,7 @@ import {SAVE_KEY, SAVE_VERSION, CONTRACTS, LOCATIONS, TIERS, UPGRADES} from '../
 import {sanitizeDex} from '../engine/collection.js';
 import {sanitizeAch} from '../engine/achievements.js';
 import {freshRift, sanitizeRift} from '../engine/rift.js';
+import {freshPatrol, sanitizePatrol} from '../engine/patrol.js';
 import {FACTIONS, RUNE_POOL} from '../engine/rpg.js';
 import {evaluate} from '../engine/forge.js';
 
@@ -24,6 +25,7 @@ export const fresh = () => ({
   tut: 0,                                                              // onboarding step (99 = done)
   faction: null, clan: null, prestige: 0, runes: [], flux: 2, boss: null,
   rift: freshRift(),
+  patrol: freshPatrol(),
   settings: {crt: true, haptics: true, theme: 'dark'},
   stats: {forges: 0, rerolls: 0, overdrives: 0, duels: 0, wins: 0, losses: 0, credits: 0,
           tiers: [0, 0, 0, 0, 0, 0], tags: {}, best: null, maxCombo: 0, tempers: 0, temperStreak: 0, temperBest: 0, maxStreak: 0},
@@ -109,6 +111,7 @@ export function sanitizeSave(raw) {
     warPts: count(s.warPts),
     flux: Math.max(0, num(s.flux, 2)), prestige: count(s.prestige),
     rift: sanitizeRift(s.rift),
+    patrol: sanitizePatrol(s.patrol),
     settings: {crt: true, haptics: true, ...(obj(s.settings) ? s.settings : {}), theme: s.settings?.theme === 'light' ? 'light' : 'dark'},
   };
 }
