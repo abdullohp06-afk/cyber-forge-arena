@@ -20,6 +20,7 @@ import {load, save, newContract, fresh, exportSave, importSave, dailyReady, clai
 import {icon} from './icons.js';
 import {openHowTo} from './howTo.js';
 import {openCity, cityReady} from './cityMap.js';
+import {openMine, mineAction} from './mineScreen.js';
 import {createForgeStage, stageLevel, inZone, IMPACT_DELAY} from './forgeStage.js';
 import {createDuelStage} from './duelStage.js';
 import {playCaseOpen} from './caseOpen.js';
@@ -266,6 +267,7 @@ function renderForge() {
       <button class="tool" id="gyroOpen" data-act="gyroOpen" aria-haspopup="dialog">${icon('target')}<span>Гиро</span><b class="num" id="gyroMini"></b></button>
       <button class="tool" id="dexLink" data-act="openDex"></button>
       <button class="tool ad" id="odAdBtn" data-act="odAd">${icon('bolt')}<span>Overdrive</span><small>реклама</small></button>
+      <button class="tool mine-tool" data-act="mine">${icon('hammer')}<span>Шахта</span><small>руда → плавка</small></button>
     </nav>
     </div>
     <aside class="side side-r" id="sideR" aria-label="Улучшения и Арена"></aside>
@@ -1718,6 +1720,13 @@ const ACTIONS = {
   },
   container: id => openContainer(id),
   city: () => openCity({S, persist, addCredits, hud, toast}),
+  mine: () => {
+    rt.tab = 'mine'; document.body.dataset.tab = 'mine';
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => { b.classList.remove('on'); b.removeAttribute('aria-current'); });
+    openMine({S, persist, hud, toast, sfx, vibrate, burst, float: floatNum, back: () => show('forge'),
+      roll: () => { const a = forge(S.loc); return {a, e: evaluate(a)}; }, store: (a, e) => storeArtifact(a, e)});
+    toTop();
+  },
   sellNew: id => {
     const a = S.arsenal.find(x => x.id === +id);
     if (!a) return;
@@ -1854,10 +1863,11 @@ export function start() {
   fillContracts(); ensureBots(); setMuted(S.muted);
   shell(); initParticles($('#fx')); hud(); show('forge'); setAuto();
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-act], [data-tab]');
+    const t = e.target.closest('[data-act], button[data-tab]');   // not <body data-tab>: a click on empty space must not re-render the tab
     if (!t || t.disabled) return;
     if (t.dataset.tab) show(t.dataset.tab); else ACTIONS[t.dataset.act]?.(t.dataset.id);
   });
+  document.addEventListener('click', e => { const t = e.target.closest('[data-mine]'); if (t && !t.disabled) mineAction(t.dataset.mine, t.dataset.id); });
   $('#mute').addEventListener('click', () => { S.muted = !S.muted; setMuted(S.muted); persist(); hud(); });
   const tgInfo = initTelegram();
   rt.tgUser = tgInfo.user;

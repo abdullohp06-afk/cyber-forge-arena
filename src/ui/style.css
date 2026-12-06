@@ -931,3 +931,46 @@ body.od .lever-glass i { background: repeating-linear-gradient(90deg, #ffcc33 0 
 .howto-nav .v2-btn { min-height: 46px; }
 .howto-skip { margin-top: 10px; background: none; border: 0; color: var(--muted); font-size: 13px; text-decoration: underline; cursor: pointer; }
 @media (max-width: 520px) { .howto-btn { display: none; } }   /* no room in the phone HUD: «Как играть» lives in Settings there */
+
+/* ---------- Шахта и плавка ---------- */
+.forge-main .tools, .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tool.mine-tool .ic { color: var(--gold); }
+.mine-head { display: flex; align-items: center; gap: 12px; margin: 12px 0 6px; }
+.mine-head h2 { margin: 0; }
+.mine-grid { display: grid; gap: 12px; }
+@media (min-width: 900px) { body[data-tab="mine"] #app { max-width: 1100px; } .mine-grid { grid-template-columns: 1fr 1.2fr; align-items: start; } }
+.mine-vein { display: grid; gap: 10px; border-color: color-mix(in srgb, var(--oc) 55%, transparent); }
+.mine-vein-top { display: flex; align-items: baseline; gap: 8px; }
+.mine-vein-top b { flex: 1; font: 800 18px/1.2 var(--display); }
+.mine-rock { position: relative; height: 190px; border-radius: 22px; border: 2px solid color-mix(in srgb, var(--oc) 70%, #fff 0%); cursor: pointer;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--oc) 45%, transparent), #0a0f1d 70%), repeating-linear-gradient(135deg, #ffffff08 0 6px, transparent 6px 14px);
+  color: #fff; font: 900 20px/1 var(--display); letter-spacing: .16em; display: grid; place-items: center; overflow: hidden; touch-action: manipulation; }
+.mine-rock i { position: absolute; width: 92px; height: 92px; transform: rotate(45deg); border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--oc) 85%, #fff), #1b2133);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--oc) 60%, transparent); }
+.mine-rock span { position: relative; text-shadow: 0 2px 8px #000; margin-top: 140px; }
+.mine-rock:active i { transform: rotate(45deg) scale(.9); }
+.mine-hp { height: 8px; }
+.mine-drill { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mine-drill small { display: block; color: var(--muted); }
+.ore-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.ore-list li { display: grid; grid-template-columns: 12px 1fr auto auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: #ffffff08; }
+.ore-list li > i { width: 12px; height: 12px; border-radius: 3px; background: var(--oc); box-shadow: 0 0 8px var(--oc); }
+.ore-list li small { display: block; color: var(--muted); font-size: 11px; }
+.ore-list .pick { min-width: 18px; text-align: center; color: var(--gold); }
+.ore-list .btn.small { min-height: 30px; min-width: 34px; padding: 2px 8px; }
+.mine-preview { margin: 8px 0; font-weight: 700; }
+.mine-last { margin-top: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--qc); background: #ffffff08; }
+.mine-game { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: #02040ae0; }
+.mine-game[hidden] { display: none; }
+.mine-game-box { width: min(100%, 460px); padding: 18px; border-radius: 18px; background: #0b1222; border: 1px solid #00f0ff55; text-align: center; }
+.mine-game-box h3 { margin: 6px 0; font: 900 24px/1.1 var(--display); letter-spacing: .08em; color: var(--gold); }
+.mine-steps { display: flex; justify-content: center; gap: 6px; }
+.mine-steps span { padding: 3px 10px; border-radius: 999px; font-size: 12px; color: var(--muted); border: 1px solid #ffffff22; }
+.mine-steps span.on { color: #0a0d14; background: var(--gold); border-color: var(--gold); }
+.mg-bar { position: relative; height: 34px; margin: 14px 0 8px; border-radius: 10px; background: #ffffff10; overflow: hidden; border: 1px solid #ffffff22; }
+.mg-bar .mg-zone { position: absolute; top: 0; bottom: 0; background: #4ade8055; border-left: 2px solid #4ade80; border-right: 2px solid #4ade80; }
+.mg-bar .mg-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #ff8a3d, #ffcc33); opacity: .85; }
+.mg-bar .mg-mark { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 10px #fff; left: 50%; }
+.mg-score { min-height: 24px; font: 900 22px/1 var(--display); color: var(--cyan); }
+.mg-btn { min-height: 64px; font: 900 22px/1 var(--display); letter-spacing: .12em; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.view.still { animation: none; }
